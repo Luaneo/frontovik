@@ -46,7 +46,7 @@ function StudentCourse() {
 			</p>
 			<PageTitle>{course.title}</PageTitle>
 			<p className="mb-8 max-w-2xl text-lg text-muted">{course.description}</p>
-			<div className="grid max-w-3xl gap-7 pr-2 pb-2">
+			<div className="grid max-w-3xl grid-cols-1 gap-7 pr-2 pb-2">
 				<Card>
 					<ProgressMeter value={progress.percent} label="Прогресс курса" />
 					<p className="mt-3 text-sm text-muted">
@@ -114,7 +114,7 @@ function StudentCourse() {
 				})}
 			</div>
 			<SectionTitle>Результаты тестов</SectionTitle>
-			<div className="grid max-w-3xl gap-7 pr-2 pb-2">
+			<div className="grid max-w-3xl grid-cols-1 gap-7 pr-2 pb-2">
 				{tests.map((item) => (
 					<Card key={item.id}>
 						<section aria-label={`Результаты: ${item.title}`}>

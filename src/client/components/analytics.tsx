@@ -35,7 +35,12 @@ export function ProgressMeter({ value, label }: { value: number; label: string }
 				<span>{label}</span>
 				<Percentage value={value} />
 			</div>
-			<progress className="h-3 w-full accent-accent" max={100} value={value} aria-label={label}>
+			<progress
+				className="h-5 w-full appearance-none overflow-hidden rounded-full border-3 border-ink bg-paper [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-paper [&::-webkit-progress-value]:bg-accent"
+				max={100}
+				value={value}
+				aria-label={label}
+			>
 				{Math.round(value)}%
 			</progress>
 		</div>
