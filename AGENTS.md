@@ -65,11 +65,16 @@ src/shared/            Types and constants used by both client and worker (no ru
   api.ts               Request/response types for every endpoint
   events.ts            Learning-event contract (lane interface)
   materials.ts         Authoring + material reading contracts, scroll threshold, file limits
+  questions.ts         Question-type contract: data/view/answer shapes, toView(), gradeAttempt()
+  tests.ts             Question bank, test builder and attempt contracts, default pass mark
   roles.ts             Roles, labels, role home routes
 src/worker/            The API Worker
   index.ts             Hono app: middleware + route groups per role
   routes/<role>.ts     One Hono router per role, each guarded by requireRole()
   routes/teacher-authoring.ts  Course/module/material editing (mounted in the teacher router)
+  routes/teacher-tests.ts      Question bank + test builder (mounted in the teacher router)
+  routes/student-tests.ts      Attempts: start (snapshot), read, submit (mounted in the student router)
+  questions.ts         zod schemas per question type (teacher data, student answer)
   routes/files.ts      GET /api/files/:id — attachment downloads, access checked per file
   files.ts             The ONLY code that touches the FILES KV namespace (file bytes)
   access.ts            Server-side access rules (who may see/edit which course)
@@ -82,6 +87,9 @@ src/client/            React SPA (index.html at the repo root is its entry)
   components/ui.tsx    Shared UI pieces: PageTitle, Card, CardHeader, Button, TextField, TextArea,
                        Checkbox, ConfirmButton, Tag, Table, …
   components/Markdown.tsx  The ONLY way to render material text (safe Markdown)
+  components/tests.tsx  StartAttemptButton, formatScore()
+  questions/           Question types in the browser: registry.tsx (Editor, Summary, AnswerInput,
+                       Review per type), parts.tsx (option cards, step dots from the design)
   useReadToEnd.ts      Marks a material studied after MATERIAL_SCROLL_THRESHOLD of it was seen
   auth.ts              requireRole() route guard, useLogin() / useLogout()
   api.ts               api() fetch wrapper (POST when given a body), apiUpload(), ApiError,
@@ -149,6 +157,31 @@ docs/design/           variant-4.html: the chosen landing design, the visual ref
   (`material_opened:<userId>:<itemId>`, once). `POST /api/student/materials/:id/complete`
   records `material_completed` once the page has seen 90% of the text, or right away when
   the text fits on the screen. Both are domain actions, not event-writing endpoints.
+- Tests (ticket #4): `POST /api/student/tests/:id/attempts` records `test_started`
+  (`test_started:<attemptId>`). `POST /api/student/attempts/:id/submit` grades and records
+  `test_submitted` and `test_graded` (`test_submitted:<attemptId>`, `test_graded:<attemptId>`);
+  a repeated submit re-records them idempotently and answers 409. `questionId` in `test_graded`
+  is the bank question's id, so the same question in two tests has one id.
+
+### Tests and question types (ticket #4)
+
+- A question belongs to its course's bank (`questions`); a test (`tests` + `test_questions`)
+  picks bank questions in order, with points per question. A question used in a test can't be
+  deleted (409). Publishing a test needs at least one question.
+- Starting an attempt freezes the questions, points and pass mark into `attempts.snapshot`;
+  teacher edits only affect later attempts. One open attempt per student and test (partial
+  unique index); submitting is a single `UPDATE … WHERE submitted_at IS NULL`.
+- Pass: `score / maxScore * 100 >= passPercent`, no rounding; default 60%. The best attempt
+  counts (progress treats any passed attempt as done).
+- Correct answers and explanations never leave the server for students: attempts go through
+  `toView()`. The result shows the student's own answers and marks; correct answers arrive with
+  the detailed review in #6.
+- A new question type implements the contract in four places, and typecheck fails until all
+  exist: `src/shared/questions.ts` (`QuestionDataMap`, `QuestionViewMap`, `AnswerMap`,
+  `QUESTION_KINDS` with `toView`/`isAnswered`/`score`), `src/worker/questions.ts`
+  (`QUESTION_SCHEMAS` and the `questionInput` union), `src/client/questions/registry.tsx`
+  (`QUESTION_UI`), plus a label in `QUESTION_TYPE_LABELS`. Grading is pure and lives in shared,
+  so the landing demo (#12) reuses it.
 
 ### Auth
 

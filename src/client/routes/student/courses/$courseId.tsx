@@ -108,7 +108,13 @@ function StudentCourse() {
 														{item.title}
 													</Link>
 												) : (
-													<span className="block font-medium">{item.title}</span>
+													<Link
+														to="/student/courses/$courseId/tests/$itemId"
+														params={{ courseId, itemId: item.id }}
+														className="block"
+													>
+														{item.title}
+													</Link>
 												)}
 												<span
 													className={cx(

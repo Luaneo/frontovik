@@ -72,9 +72,6 @@
 	.markdown {
 		@apply max-w-[68ch] leading-[1.65] break-words;
 
-		& > :first-child {
-			@apply mt-0;
-		}
 		& :is(p, ul, ol, blockquote, pre, .markdown-table, img) {
 			@apply mt-4;
 		}
@@ -125,6 +122,10 @@
 		}
 		& td {
 			@apply border-t-2 border-ink/10 bg-paper px-3 py-2;
+		}
+		/* Last, so it beats the margins above (same specificity). */
+		& > :first-child {
+			@apply mt-0;
 		}
 	}
 }

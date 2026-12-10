@@ -54,7 +54,9 @@ export async function readJson<Schema extends z.ZodType>(
 	}
 	const parsed = schema.safeParse(raw);
 	if (!parsed.success) {
-		throw new HttpError(400, "bad_request", "Некорректные данные запроса");
+		// Our own refinements carry a Russian message for the user; zod's built-in ones don't.
+		const custom = parsed.error.issues.find((issue) => issue.code === "custom");
+		throw new HttpError(400, "bad_request", custom?.message ?? "Некорректные данные запроса");
 	}
 	return parsed.data;
 }

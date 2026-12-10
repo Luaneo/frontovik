@@ -149,3 +149,19 @@ export async function userCanDownloadFile(
 	if (user.role === "teacher") return teacherCanViewCourse(db, user.id, courseId);
 	return false;
 }
+
+/** The question's course if this teacher owns it; null otherwise (answer 404). */
+export async function teacherOwnedQuestion(
+	db: D1Database,
+	teacherId: string,
+	questionId: string,
+): Promise<{ courseId: string } | null> {
+	const row = await db
+		.prepare(
+			`SELECT q.course_id FROM questions q JOIN courses c ON c.id = q.course_id
+			 WHERE q.id = ? AND c.owner_id = ?`,
+		)
+		.bind(questionId, teacherId)
+		.first<{ course_id: string }>();
+	return row ? { courseId: row.course_id } : null;
+}

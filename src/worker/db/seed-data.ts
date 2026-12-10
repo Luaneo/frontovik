@@ -148,6 +148,57 @@ print("Я".encode("utf-8"))     # b'\\xd0\\xaf'
 	itm_draft_1_1: "Черновик: текст материала ещё пишется.",
 };
 
+/**
+ * Demo questions (ticket #4): two per demo test, 1 point each, pass mark 60%. The ids match the
+ * question ids in the local fixture history (fixture-history.ts), so its statistics line up.
+ */
+const QUESTIONS: Array<{
+	testId: string;
+	id: string;
+	prompt: string;
+	options: string[];
+	correct: number;
+	explanation: string;
+}> = [
+	{
+		testId: "itm_intro_1_2",
+		id: "itm_intro_1_2:q1",
+		prompt: "Какое устройство выполняет команды программы?",
+		options: ["Процессор", "Оперативная память", "Клавиатура", "Монитор"],
+		correct: 0,
+		explanation: "Процессор выбирает команды из памяти и выполняет их одну за другой.",
+	},
+	{
+		testId: "itm_intro_1_2",
+		id: "itm_intro_1_2:q2",
+		prompt: "Где по принципу хранимой программы лежит сама программа?",
+		options: [
+			"В той же памяти, что и данные",
+			"Только внутри процессора",
+			"В устройствах ввода",
+			"Её нельзя хранить, она вшита в «железо»",
+		],
+		correct: 0,
+		explanation: "Программа и данные лежат в одной памяти, поэтому программы можно менять.",
+	},
+	{
+		testId: "itm_intro_2_3",
+		id: "itm_intro_2_3:q1",
+		prompt: "Чему равно двоичное число `1011` в десятичной системе?",
+		options: ["9", "11", "13", "1011"],
+		correct: 1,
+		explanation: "1011₂ = 8 + 2 + 1 = 11.",
+	},
+	{
+		testId: "itm_intro_2_3",
+		id: "itm_intro_2_3:q2",
+		prompt: "Сколько байтов занимает буква «Я» в кодировке UTF-8?",
+		options: ["1", "2", "4", "8"],
+		correct: 1,
+		explanation: "В UTF-8 латиница занимает 1 байт, кириллица — 2.",
+	},
+];
+
 export async function buildSeedStatements(): Promise<SeedStatement[]> {
 	const statements: SeedStatement[] = [];
 
@@ -216,6 +267,30 @@ export async function buildSeedStatements(): Promise<SeedStatement[]> {
 			sql: "INSERT OR IGNORE INTO materials (item_id, body) VALUES (?, ?)",
 			params: [itemId, body],
 		});
+	}
+	for (const testId of new Set(QUESTIONS.map((question) => question.testId))) {
+		statements.push({ sql: "INSERT OR IGNORE INTO tests (item_id) VALUES (?)", params: [testId] });
+	}
+	const positionInTest = (index: number) =>
+		QUESTIONS.slice(0, index + 1).filter((q) => q.testId === QUESTIONS[index]!.testId).length;
+	for (const [index, question] of QUESTIONS.entries()) {
+		const options = question.options.map((text, n) => ({ id: `o${n + 1}`, text }));
+		statements.push(
+			{
+				sql: "INSERT OR IGNORE INTO questions (id, course_id, type, prompt, data, explanation) VALUES (?, ?, 'single_choice', ?, ?, ?)",
+				params: [
+					question.id,
+					DEMO_IDS.assignedCourse,
+					question.prompt,
+					JSON.stringify({ options, correctOptionId: options[question.correct]!.id }),
+					question.explanation,
+				],
+			},
+			{
+				sql: "INSERT OR IGNORE INTO test_questions (item_id, question_id, position, points) VALUES (?, ?, ?, 1)",
+				params: [question.testId, question.id, positionInTest(index)],
+			},
+		);
 	}
 	return statements;
 }

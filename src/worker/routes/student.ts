@@ -11,6 +11,7 @@ import { listItemFiles, toMaterialFile } from "../files.ts";
 import { type CourseRow, loadCourseOutline, toCourseSummary } from "../db/outline.ts";
 import { notFound } from "../http.ts";
 import { currentUser, requireRole } from "../middleware.ts";
+import { studentTestRoutes } from "./student-tests.ts";
 import type { AppEnv } from "../types.ts";
 
 /** A published material in a course assigned to the student's group, or 404. */
@@ -22,6 +23,7 @@ async function readableMaterial(db: D1Database, studentId: string, itemId: strin
 
 export const studentRoutes = new Hono<AppEnv>()
 	.use(requireRole("student"))
+	.route("/", studentTestRoutes)
 	.get("/materials/:itemId", async (c) => {
 		const user = currentUser(c);
 		const itemId = c.req.param("itemId");

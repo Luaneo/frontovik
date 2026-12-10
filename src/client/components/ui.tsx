@@ -194,6 +194,8 @@ const TAG_TONES = {
 	accent: "bg-accent-tint text-ink",
 	amber: "bg-amber text-ink",
 	ink: "bg-ink text-on-ink",
+	success: "bg-success-tint text-ink",
+	danger: "bg-danger-tint text-ink",
 } as const;
 
 /** A small sticker label: item kinds, roles, topics. */

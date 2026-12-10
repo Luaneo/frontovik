@@ -16,13 +16,13 @@ import { api, orNotFound } from "../../../api.ts";
 import { NotFoundState } from "../../../components/states.tsx";
 import {
 	Button,
+	buttonClass,
 	Card,
 	CardHeader,
 	Checkbox,
 	ConfirmButton,
 	ErrorText,
 	PageTitle,
-	SectionTitle,
 	Tag,
 	TextArea,
 	TextField,
@@ -71,7 +71,16 @@ function CourseEditor() {
 					<GroupsCard courseId={courseId} groups={groups} edit={edit} />
 				</div>
 			</div>
-			<SectionTitle>Модули</SectionTitle>
+			<div className="mt-10 mb-4 flex flex-wrap items-center justify-between gap-3">
+				<h2 className="font-display text-xl font-bold tracking-[-0.01em]">Модули</h2>
+				<Link
+					to="/teacher/courses/$courseId/questions"
+					params={{ courseId }}
+					className={buttonClass({ variant: "secondary", size: "sm" })}
+				>
+					Банк вопросов
+				</Link>
+			</div>
 			<div className="grid max-w-4xl grid-cols-1 gap-7 pr-2 pb-2">
 				{course.modules.length === 0 && (
 					<p className="text-muted">В курсе пока нет модулей. Добавьте первый ниже.</p>
@@ -316,7 +325,7 @@ function ModuleCard({
 					))}
 				</ol>
 			)}
-			<NewMaterialForm courseId={courseId} moduleId={module.id} edit={edit} />
+			<NewItemForm courseId={courseId} moduleId={module.id} edit={edit} />
 		</Card>
 	);
 }
@@ -354,7 +363,13 @@ function ItemRow({
 							{item.title}
 						</Link>
 					) : (
-						<span className="block font-medium">{item.title}</span>
+						<Link
+							to="/teacher/courses/$courseId/tests/$itemId"
+							params={{ courseId, itemId: item.id }}
+							className="block"
+						>
+							{item.title}
+						</Link>
 					)}
 					<span className="block text-sm text-muted">
 						{item.published ? "Опубликован" : "Черновик — студенты не видят"}
@@ -392,7 +407,7 @@ function ItemRow({
 	);
 }
 
-function NewMaterialForm({
+function NewItemForm({
 	courseId,
 	moduleId,
 	edit,
@@ -408,21 +423,25 @@ function NewMaterialForm({
 			className="mt-4 flex flex-wrap items-end gap-3 border-t-2 border-ink/10 pt-4"
 			onSubmit={(event) => {
 				event.preventDefault();
+				// Two submit buttons: the one pressed says what to create (Enter creates a material).
+				const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+				const kind = submitter?.value === "tests" ? "tests" : "materials";
 				edit.mutate(
-					{ path: `/teacher/modules/${enc(moduleId)}/materials`, body: { title } },
+					{ path: `/teacher/modules/${enc(moduleId)}/${kind}`, body: { title } },
 					{
-						// A new material is empty: go straight to writing it.
-						onSuccess: (created) =>
-							navigate({
-								to: "/teacher/courses/$courseId/materials/$itemId",
-								params: { courseId, itemId: (created as CreatedResponse).id },
-							}),
+						// A new item is empty: go straight to filling it in.
+						onSuccess: (created) => {
+							const params = { courseId, itemId: (created as CreatedResponse).id };
+							return kind === "tests"
+								? navigate({ to: "/teacher/courses/$courseId/tests/$itemId", params })
+								: navigate({ to: "/teacher/courses/$courseId/materials/$itemId", params });
+						},
 					},
 				);
 			}}
 		>
 			<TextField
-				label="Новый материал"
+				label="Новый материал или тест"
 				placeholder="Название"
 				className="min-w-0 grow basis-56"
 				value={title}
@@ -430,9 +449,14 @@ function NewMaterialForm({
 				required
 				maxLength={200}
 			/>
-			<Button type="submit" variant="secondary" disabled={edit.isPending}>
-				Добавить материал
-			</Button>
+			<div className="flex flex-wrap gap-3">
+				<Button type="submit" variant="secondary" value="materials" disabled={edit.isPending}>
+					Добавить материал
+				</Button>
+				<Button type="submit" variant="secondary" value="tests" disabled={edit.isPending}>
+					Добавить тест
+				</Button>
+			</div>
 		</form>
 	);
 }

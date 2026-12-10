@@ -34,24 +34,30 @@ const titleBody = z.object({ title });
 const moveBody = z.object({ direction: z.enum(["up", "down"]) });
 const itemBody = z
 	.object({ title: title.optional(), published: z.boolean().optional() })
-	.refine((body) => body.title !== undefined || body.published !== undefined);
+	.refine((body) => body.title !== undefined || body.published !== undefined, {
+		error: "Нечего сохранять",
+	});
 const materialBody = z.object({ title, body: z.string().max(200_000), published: z.boolean() });
 const groupsBody = z.object({ groupIds: z.array(z.string()).max(200) });
 
 const STUDIED_MESSAGE =
 	"Студенты уже занимались по этому материалу, поэтому удалить его нельзя. Снимите его с публикации.";
 
-async function ownedCourse(db: D1Database, teacherId: string, courseId: string): Promise<void> {
+export async function ownedCourse(
+	db: D1Database,
+	teacherId: string,
+	courseId: string,
+): Promise<void> {
 	if (!(await teacherOwnsCourse(db, teacherId, courseId))) throw notFound("Курс не найден");
 }
 
-async function ownedModule(db: D1Database, teacherId: string, moduleId: string) {
+export async function ownedModule(db: D1Database, teacherId: string, moduleId: string) {
 	const module = await teacherOwnedModule(db, teacherId, moduleId);
 	if (!module) throw notFound("Модуль не найден");
 	return module;
 }
 
-async function ownedItem(db: D1Database, teacherId: string, itemId: string) {
+export async function ownedItem(db: D1Database, teacherId: string, itemId: string) {
 	const item = await teacherOwnedItem(db, teacherId, itemId);
 	if (!item) throw notFound("Элемент курса не найден");
 	return item;
@@ -62,6 +68,33 @@ async function ownedMaterial(db: D1Database, teacherId: string, itemId: string) 
 	if (item.kind !== "material") throw notFound("Материал не найден");
 	return item;
 }
+
+/** Inserts a new draft item at the end of a module. Students see it only once it's published. */
+export function insertDraftItem(
+	db: D1Database,
+	id: string,
+	moduleId: string,
+	kind: "material" | "test",
+	itemTitle: string,
+): D1PreparedStatement {
+	return db
+		.prepare(
+			`INSERT INTO items (id, module_id, kind, title, position, published)
+			 VALUES (?1, ?2, ?3, ?4, COALESCE((SELECT MAX(position) FROM items WHERE module_id = ?2), 0) + 1, 0)`,
+		)
+		.bind(id, moduleId, kind, itemTitle);
+}
+
+/** A test can be published only with at least one question; answers 400 otherwise. */
+export async function assertTestHasQuestions(db: D1Database, itemId: string): Promise<void> {
+	const row = await db
+		.prepare("SELECT 1 AS found FROM test_questions WHERE item_id = ? LIMIT 1")
+		.bind(itemId)
+		.first();
+	if (!row) throw new HttpError(400, "bad_request", EMPTY_TEST_MESSAGE);
+}
+
+export const EMPTY_TEST_MESSAGE = "Добавьте в тест хотя бы один вопрос, чтобы опубликовать его.";
 
 /** Swaps a module or item with its neighbour, then renumbers the siblings 1..n. */
 async function move(
@@ -228,23 +261,17 @@ export const teacherAuthoringRoutes = new Hono<AppEnv>()
 		await ownedModule(db, currentUser(c).id, moduleId);
 		const body = await readJson(c, titleBody);
 		const id = crypto.randomUUID();
-		// New materials start as drafts: students see them only after the teacher publishes.
 		await db.batch([
-			db
-				.prepare(
-					`INSERT INTO items (id, module_id, kind, title, position, published)
-					 VALUES (?1, ?2, 'material', ?3,
-						COALESCE((SELECT MAX(position) FROM items WHERE module_id = ?2), 0) + 1, 0)`,
-				)
-				.bind(id, moduleId, body.title),
+			insertDraftItem(db, id, moduleId, "material", body.title),
 			db.prepare("INSERT INTO materials (item_id) VALUES (?)").bind(id),
 		]);
 		return c.json<CreatedResponse>({ id }, 201);
 	})
 	.patch("/items/:itemId", async (c) => {
 		const itemId = c.req.param("itemId");
-		await ownedItem(c.env.DB, currentUser(c).id, itemId);
+		const item = await ownedItem(c.env.DB, currentUser(c).id, itemId);
 		const body = await readJson(c, itemBody);
+		if (body.published && item.kind === "test") await assertTestHasQuestions(c.env.DB, itemId);
 		await c.env.DB.prepare(
 			"UPDATE items SET title = COALESCE(?, title), published = COALESCE(?, published) WHERE id = ?",
 		)
