@@ -73,13 +73,25 @@ function AnswerInput({ answer, onChange, labelledBy }: AnswerInputProps<"text_an
 	);
 }
 
-function Review({ answer }: ReviewProps<"text_answer">) {
-	return answer?.trim() ? (
-		<p>
-			<span className="text-muted">Ваш ответ: </span>«{answer.trim()}»
-		</p>
-	) : (
-		<p className="text-muted">Ответа нет</p>
+function Review({ answer, solution }: ReviewProps<"text_answer">) {
+	return (
+		<>
+			{answer?.trim() ? (
+				<p>
+					<span className="text-muted">Ваш ответ: </span>«{answer.trim()}»
+				</p>
+			) : (
+				<p className="text-muted">Ответа нет</p>
+			)}
+			{solution && (
+				<p>
+					<span className="text-muted">
+						{solution.acceptedAnswers.length > 1 ? "Правильные ответы: " : "Правильный ответ: "}
+					</span>
+					{solution.acceptedAnswers.map((a) => `«${a}»`).join(", ")}
+				</p>
+			)}
+		</>
 	);
 }
 

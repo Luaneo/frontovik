@@ -4,7 +4,9 @@ import { useState } from "react";
 import { QUESTION_TYPE_LABELS } from "../../../../../../shared/questions.ts";
 import {
 	type BankQuestion,
+	MAX_ATTEMPTS_LIMIT,
 	MAX_QUESTION_POINTS,
+	MAX_TIME_LIMIT_MINUTES,
 	type SaveTestRequest,
 	type TestDraft,
 	type TestQuestionRef,
@@ -21,7 +23,7 @@ import {
 	Tag,
 	TextField,
 } from "../../../../../components/ui.tsx";
-import { plural } from "../../../../../format.ts";
+import { fromLocalInput, plural, toLocalInput } from "../../../../../format.ts";
 import { questionBankQuery, testEditorQuery } from "../../../../../queries/tests.ts";
 
 export const Route = createFileRoute("/teacher/courses/$courseId_/tests/$itemId")({
@@ -56,6 +58,11 @@ function TestEditor({ test, bank }: { test: TestDraft; bank: BankQuestion[] }) {
 	const [passPercent, setPassPercent] = useState(test.passPercent);
 	const [published, setPublished] = useState(test.published);
 	const [picked, setPicked] = useState<TestQuestionRef[]>(test.questions);
+	// Limits are typed as text: an empty field means "no limit".
+	const [deadline, setDeadline] = useState(toLocalInput(test.deadline));
+	const [timeLimit, setTimeLimit] = useState(test.timeLimitMinutes?.toString() ?? "");
+	const [maxAttempts, setMaxAttempts] = useState(test.maxAttempts?.toString() ?? "");
+	const [showReview, setShowReview] = useState(test.showReview);
 	const [saved, setSaved] = useState(false);
 	const queryClient = useQueryClient();
 
@@ -93,7 +100,16 @@ function TestEditor({ test, bank }: { test: TestDraft; bank: BankQuestion[] }) {
 				className="grid max-w-4xl grid-cols-1 gap-7 pr-2 pb-2"
 				onSubmit={(event) => {
 					event.preventDefault();
-					save.mutate({ title, passPercent, published, questions: picked });
+					save.mutate({
+						title,
+						passPercent,
+						published,
+						questions: picked,
+						deadline: fromLocalInput(deadline),
+						timeLimitMinutes: timeLimit === "" ? null : Number(timeLimit),
+						maxAttempts: maxAttempts === "" ? null : Number(maxAttempts),
+						showReview,
+					});
 				}}
 			>
 				<Card className="grid gap-5">
@@ -246,6 +262,54 @@ function TestEditor({ test, bank }: { test: TestDraft; bank: BankQuestion[] }) {
 							))}
 						</ul>
 					)}
+				</Card>
+
+				<Card className="grid gap-5">
+					<h2 className="font-display text-base font-bold">Сроки и попытки</h2>
+					<p className="text-sm text-muted">Пустое поле — без ограничения.</p>
+					<div className="grid gap-5 sm:grid-cols-3">
+						<TextField
+							label="Сдать до"
+							type="datetime-local"
+							value={deadline}
+							onChange={(event) => {
+								setDeadline(event.target.value);
+								setSaved(false);
+							}}
+						/>
+						<TextField
+							label="Время на попытку, мин"
+							type="number"
+							inputMode="numeric"
+							min={1}
+							max={MAX_TIME_LIMIT_MINUTES}
+							value={timeLimit}
+							onChange={(event) => {
+								setTimeLimit(event.target.value);
+								setSaved(false);
+							}}
+						/>
+						<TextField
+							label="Попыток"
+							type="number"
+							inputMode="numeric"
+							min={1}
+							max={MAX_ATTEMPTS_LIMIT}
+							value={maxAttempts}
+							onChange={(event) => {
+								setMaxAttempts(event.target.value);
+								setSaved(false);
+							}}
+						/>
+					</div>
+					<Checkbox
+						label="Показывать студентам подробный разбор: правильные ответы и пояснения"
+						checked={showReview}
+						onChange={(event) => {
+							setShowReview(event.target.checked);
+							setSaved(false);
+						}}
+					/>
 				</Card>
 
 				<Card className="grid gap-4">

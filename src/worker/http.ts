@@ -19,7 +19,8 @@ export class HttpError extends Error {
 export const unauthenticated = (): HttpError =>
 	new HttpError(401, "unauthenticated", "Требуется вход в систему");
 
-export const forbidden = (): HttpError => new HttpError(403, "forbidden", "Недостаточно прав");
+export const forbidden = (message = "Недостаточно прав"): HttpError =>
+	new HttpError(403, "forbidden", message);
 
 /**
  * Use for resources that exist but the user may not see, as well as for missing ones,

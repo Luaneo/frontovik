@@ -164,7 +164,7 @@ docs/design/           variant-4.html: the chosen landing design, the visual ref
   a repeated submit re-records them idempotently and answers 409. `questionId` in `test_graded`
   is the bank question's id, so the same question in two tests has one id.
 
-### Tests and question types (ticket #4)
+### Tests and question types (tickets #4–#6)
 
 - A question belongs to its course's bank (`questions`); a test (`tests` + `test_questions`)
   picks bank questions in order, with points per question. A question used in a test can't be
@@ -174,9 +174,18 @@ docs/design/           variant-4.html: the chosen landing design, the visual ref
   unique index); submitting is a single `UPDATE … WHERE submitted_at IS NULL`.
 - Pass: `score / maxScore * 100 >= passPercent`, no rounding; default 60%. The best attempt
   counts (progress treats any passed attempt as done).
-- Correct answers and explanations never leave the server for students: attempts go through
-  `toView()`. The result shows the student's own answers and marks; correct answers arrive with
-  the detailed review in #6.
+- Correct answers and explanations never leave the server for students while an attempt is
+  open: attempts go through `toView()`. After grading, each result question carries `solution`
+  (the snapshot's data + explanation) only when the test's **current** `show_review` is on (off
+  by default), so a teacher can open the review after the deadline; otherwise `solution: null`.
+- Settings (#6), all optional on `tests`: `deadline`, `time_limit_minutes`, `max_attempts`,
+  `show_review`. Starting is refused (403) past the deadline or the attempt limit; an open
+  attempt can always be continued. `attempts.ends_at` = min(start + limit, deadline), fixed at
+  start. Submits up to `SUBMIT_GRACE_SECONDS` (30 s) after it are accepted; later ones get 409
+  and the attempt closes as `expired` with no answers, `submitted_at = ends_at`. Abandoned
+  attempts close the same way lazily, when the student next opens the test or the attempt.
+  The page counts down by the server's clock (`serverNow`) and auto-submits at zero. Unsent
+  answers live in localStorage under `lms:test-draft:<userId>:<attemptId>`.
 - Types (#5): single choice; multiple choice (all or nothing: the chosen set must equal the
   correct set); text answer (`normalizeTextAnswer`: trim, collapse spaces, lower case, ё → е;
   punctuation counts, so the teacher lists every accepted form); matching (one dropdown per left

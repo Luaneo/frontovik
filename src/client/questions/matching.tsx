@@ -173,14 +173,19 @@ function AnswerInput({ view, answer, onChange, labelledBy }: AnswerInputProps<"m
 	);
 }
 
-function Review({ view, answer }: ReviewProps<"matching">) {
+function Review({ view, answer, solution }: ReviewProps<"matching">) {
+	const rightText = (id: string | undefined) => view.right.find((r) => r.id === id)?.text;
 	return (
 		<ul className="grid gap-0.5">
 			{view.left.map((left) => {
-				const right = view.right.find((r) => r.id === answer?.[left.id]);
+				const chosen = answer?.[left.id];
+				const correct = solution?.correctPairs.find((pair) => pair.leftId === left.id)?.rightId;
 				return (
 					<li key={left.id}>
-						{left.text} → {right ? right.text : <span className="text-muted">нет ответа</span>}
+						{left.text} → {rightText(chosen) ?? <span className="text-muted">нет ответа</span>}
+						{correct && correct !== chosen && (
+							<span className="text-muted"> (правильно: {rightText(correct)})</span>
+						)}
 					</li>
 				);
 			})}

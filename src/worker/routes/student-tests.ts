@@ -1,7 +1,8 @@
 /**
- * Taking tests (ticket #4). A student starts an attempt (the questions are frozen into a snapshot),
- * answers, and submits once; the server grades it and records the test events.
- * Correct answers never leave the server: attempts are sent through toView().
+ * Taking tests (tickets #4–#6). A student starts an attempt (the questions are frozen into a
+ * snapshot, and its end time is fixed from the time limit and deadline), answers, and submits once;
+ * the server grades it and records the test events. Correct answers leave the server only with the
+ * detailed review, after grading.
  */
 import { Hono } from "hono";
 import { z } from "zod";
@@ -14,14 +15,16 @@ import {
 	type StartAttemptResponse,
 	type StudentAttempt,
 	type StudentTestResponse,
+	SUBMIT_GRACE_SECONDS,
+	type TestSettings,
 } from "../../shared/tests.ts";
 import { studentReadableItem } from "../access.ts";
 import { recordEvent } from "../events.ts";
-import { conflict, HttpError, notFound, readJson } from "../http.ts";
+import { conflict, forbidden, HttpError, notFound, readJson } from "../http.ts";
 import { currentUser, requireRole } from "../middleware.ts";
 import { QUESTION_SCHEMAS } from "../questions.ts";
 import type { AppEnv } from "../types.ts";
-import { parseQuestion } from "./teacher-tests.ts";
+import { parseQuestion, type SettingsRow, toSettings } from "./teacher-tests.ts";
 
 /** What an attempt freezes when it starts. Stored as JSON in attempts.snapshot. */
 interface Snapshot {
@@ -43,13 +46,18 @@ interface AttemptRow {
 	passed: number | null;
 	started_at: string;
 	submitted_at: string | null;
+	ends_at: string | null;
+	expired: number;
 	title: string;
 	course_id: string;
+	/** The test's current setting: the detailed review can be switched on after the fact. */
+	show_review: number;
 }
 
 const submitBody = z.object({ answers: z.record(z.string(), z.unknown()) });
 
 const ALREADY_SUBMITTED = "Эта попытка уже отправлена на проверку. Начните новую.";
+const TIME_IS_UP = "Время на попытку вышло, поэтому ответы не приняты.";
 
 /** A published test in a course assigned to the student's group, or 404. */
 async function readableTest(db: D1Database, studentId: string, itemId: string) {
@@ -58,20 +66,40 @@ async function readableTest(db: D1Database, studentId: string, itemId: string) {
 	return item;
 }
 
+const ATTEMPT_SELECT = `SELECT a.*, i.title, m.course_id, COALESCE(t.show_review, 0) AS show_review
+	FROM attempts a JOIN items i ON i.id = a.item_id JOIN modules m ON m.id = i.module_id
+	LEFT JOIN tests t ON t.item_id = a.item_id`;
+
 /** The student's own attempt at a test they can still see, or 404. */
 async function ownAttempt(db: D1Database, studentId: string, attemptId: string) {
 	const row = await db
-		.prepare(
-			`SELECT a.*, i.title, m.course_id FROM attempts a
-			 JOIN items i ON i.id = a.item_id JOIN modules m ON m.id = i.module_id
-			 WHERE a.id = ? AND a.student_id = ?`,
-		)
+		.prepare(`${ATTEMPT_SELECT} WHERE a.id = ? AND a.student_id = ?`)
 		.bind(attemptId, studentId)
 		.first<AttemptRow>();
 	if (!row || !(await studentReadableItem(db, studentId, row.item_id))) {
 		throw notFound("Попытка не найдена");
 	}
 	return row;
+}
+
+/** Past its end plus the grace period: answers can no longer be accepted. */
+function overdue(row: Pick<AttemptRow, "ends_at" | "submitted_at">, now: number): boolean {
+	return (
+		row.submitted_at === null &&
+		row.ends_at !== null &&
+		now > Date.parse(row.ends_at) + SUBMIT_GRACE_SECONDS * 1000
+	);
+}
+
+/** Why a new attempt can't start now, or null. */
+function startBlocker(settings: TestSettings, attemptsUsed: number, now: number): string | null {
+	if (settings.deadline !== null && now >= Date.parse(settings.deadline)) {
+		return "Срок сдачи теста прошёл.";
+	}
+	if (settings.maxAttempts !== null && attemptsUsed >= settings.maxAttempts) {
+		return "Попытки закончились.";
+	}
+	return null;
 }
 
 function toSummary(row: {
@@ -94,10 +122,12 @@ function toSummary(row: {
 	};
 }
 
-function toStudentAttempt(row: AttemptRow): StudentAttempt {
+function toStudentAttempt(row: AttemptRow, now: number): StudentAttempt {
 	const snapshot = JSON.parse(row.snapshot) as Snapshot;
 	const answers = (row.answers ? JSON.parse(row.answers) : {}) as Answers;
 	const graded = row.results ? (JSON.parse(row.results) as GradedQuestion[]) : null;
+	const byId = new Map(snapshot.questions.map((q) => [q.id, q]));
+	const review = row.show_review === 1;
 	return {
 		id: row.id,
 		testId: row.item_id,
@@ -108,6 +138,8 @@ function toStudentAttempt(row: AttemptRow): StudentAttempt {
 		maxScore: row.max_score,
 		startedAt: row.started_at,
 		submittedAt: row.submitted_at,
+		endsAt: row.ends_at,
+		serverNow: new Date(now).toISOString(),
 		// Only the student's view of each question: no correct answer, no explanation.
 		questions: snapshot.questions.map((q) => ({
 			id: q.id,
@@ -122,11 +154,31 @@ function toStudentAttempt(row: AttemptRow): StudentAttempt {
 						maxScore: row.max_score,
 						passed: row.passed === 1,
 						correctCount: graded.filter((q) => q.correct).length,
-						questions: graded.map((q) => ({ ...q, answer: answers[q.questionId] ?? null })),
+						expired: row.expired === 1,
+						questions: graded.map((q) => {
+							const question = byId.get(q.questionId);
+							return {
+								...q,
+								answer: answers[q.questionId] ?? null,
+								// The answer key goes out only after grading, and only if the teacher allows it.
+								solution:
+									review && question
+										? ({
+												type: question.type,
+												data: question.data,
+												explanation: question.explanation,
+											} as StudentAttemptSolution)
+										: null,
+							};
+						}),
 					}
 				: null,
 	};
 }
+
+type StudentAttemptSolution = NonNullable<
+	NonNullable<StudentAttempt["result"]>["questions"][number]["solution"]
+>;
 
 /**
  * Records "submitted" and "graded" for a graded attempt. Idempotent, so it is safe to repeat when a
@@ -171,6 +223,58 @@ async function recordGraded(db: D1Database, studentId: string, row: AttemptRow):
 	);
 }
 
+/**
+ * Grades and closes an open attempt, then records its events. The UPDATE matches only while the
+ * attempt is open, so it happens once; returns false when another request closed it first.
+ */
+async function finish(
+	db: D1Database,
+	studentId: string,
+	row: AttemptRow,
+	answers: Answers,
+	options: { submittedAt: string; expired: boolean },
+): Promise<{ closed: boolean; row: AttemptRow }> {
+	const snapshot = JSON.parse(row.snapshot) as Snapshot;
+	const grade = gradeAttempt(snapshot.questions, answers, snapshot.passPercent);
+	const update = await db
+		.prepare(
+			`UPDATE attempts SET answers = ?, results = ?, score = ?, passed = ?, submitted_at = ?, expired = ?
+			 WHERE id = ? AND submitted_at IS NULL`,
+		)
+		.bind(
+			JSON.stringify(answers),
+			JSON.stringify(grade.questions),
+			grade.score,
+			Number(grade.passed),
+			options.submittedAt,
+			Number(options.expired),
+			row.id,
+		)
+		.run();
+	const graded = await ownAttempt(db, studentId, row.id);
+	await recordGraded(db, studentId, graded);
+	return { closed: update.meta.changes > 0, row: graded };
+}
+
+/**
+ * Closes the student's open attempts at this test whose time ran out without answers (the page
+ * was closed): graded as empty at their end time, so a new attempt can start.
+ */
+async function closeOverdue(db: D1Database, studentId: string, itemId: string, now: number) {
+	const { results } = await db
+		.prepare(
+			`${ATTEMPT_SELECT} WHERE a.item_id = ? AND a.student_id = ?
+			 AND a.submitted_at IS NULL AND a.ends_at IS NOT NULL`,
+		)
+		.bind(itemId, studentId)
+		.all<AttemptRow>();
+	for (const row of results) {
+		if (overdue(row, now)) {
+			await finish(db, studentId, row, {}, { submittedAt: row.ends_at!, expired: true });
+		}
+	}
+}
+
 /** Checks each answer against its question's type; unknown questions and bad shapes are a 400. */
 function parseAnswers(snapshot: Snapshot, raw: Record<string, unknown>): Answers {
 	const answers: Answers = {};
@@ -191,11 +295,14 @@ export const studentTestRoutes = new Hono<AppEnv>()
 		const user = currentUser(c);
 		const itemId = c.req.param("itemId");
 		const db = c.env.DB;
+		const now = Date.now();
 		const item = await readableTest(db, user.id, itemId);
+		await closeOverdue(db, user.id, itemId, now);
 		const [test, attempts] = await db.batch([
 			db
 				.prepare(
 					`SELECT i.title, COALESCE(t.pass_percent, ?2) AS pass_percent,
+						t.deadline, t.time_limit_minutes, t.max_attempts, COALESCE(t.show_review, 0) AS show_review,
 						(SELECT count(*) FROM test_questions tq WHERE tq.item_id = i.id) AS question_count,
 						(SELECT COALESCE(SUM(points), 0) FROM test_questions tq WHERE tq.item_id = i.id)
 							AS max_score
@@ -210,7 +317,12 @@ export const studentTestRoutes = new Hono<AppEnv>()
 				.bind(itemId, user.id),
 		]);
 		const row = test?.results[0] as
-			| { title: string; pass_percent: number; question_count: number; max_score: number }
+			| ({
+					title: string;
+					pass_percent: number;
+					question_count: number;
+					max_score: number;
+			  } & SettingsRow)
 			| undefined;
 		if (!row) throw notFound("Тест не найден");
 		const summaries = ((attempts?.results ?? []) as Parameters<typeof toSummary>[0][]).map(
@@ -222,6 +334,8 @@ export const studentTestRoutes = new Hono<AppEnv>()
 			if (attempt.score === null) continue;
 			if (!best || attempt.score * best.maxScore > best.score! * attempt.maxScore) best = attempt;
 		}
+		const settings = toSettings(row);
+		const open = summaries.some((attempt) => attempt.submittedAt === null);
 		return c.json<StudentTestResponse>({
 			test: {
 				id: itemId,
@@ -230,17 +344,22 @@ export const studentTestRoutes = new Hono<AppEnv>()
 				questionCount: row.question_count,
 				maxScore: row.max_score,
 				passPercent: row.pass_percent,
+				...settings,
 			},
+			// An open attempt can always be continued; otherwise the limits decide.
+			blocked: open ? null : startBlocker(settings, summaries.length, now),
 			attempts: summaries,
 			best,
 		});
 	})
-	/** Starts an attempt, or returns the one already in progress. */
+	/** Starts an attempt, or returns the one already in progress. Refused past the limits. */
 	.post("/tests/:itemId/attempts", async (c) => {
 		const user = currentUser(c);
 		const itemId = c.req.param("itemId");
 		const db = c.env.DB;
+		const now = Date.now();
 		await readableTest(db, user.id, itemId);
+		await closeOverdue(db, user.id, itemId, now);
 		const openAttempt = db
 			.prepare(
 				`SELECT id, attempt_number FROM attempts
@@ -250,8 +369,13 @@ export const studentTestRoutes = new Hono<AppEnv>()
 		let open = await openAttempt.first<{ id: string; attempt_number: number }>();
 		let status: 200 | 201 = 200;
 		if (!open) {
-			const [settings, questions] = await db.batch([
-				db.prepare("SELECT pass_percent FROM tests WHERE item_id = ?").bind(itemId),
+			const [settingsRow, questions, used] = await db.batch([
+				db
+					.prepare(
+						`SELECT pass_percent, deadline, time_limit_minutes, max_attempts, show_review
+						 FROM tests WHERE item_id = ?`,
+					)
+					.bind(itemId),
 				db
 					.prepare(
 						`SELECT q.id, q.type, q.prompt, q.data, q.explanation, tq.points
@@ -259,32 +383,57 @@ export const studentTestRoutes = new Hono<AppEnv>()
 						 WHERE tq.item_id = ? ORDER BY tq.position`,
 					)
 					.bind(itemId),
+				db
+					.prepare("SELECT count(*) AS n FROM attempts WHERE item_id = ? AND student_id = ?")
+					.bind(itemId, user.id),
 			]);
+			const stored = settingsRow?.results[0] as
+				| (SettingsRow & { pass_percent: number })
+				| undefined;
+			const settings = toSettings(
+				stored ?? { deadline: null, time_limit_minutes: null, max_attempts: null, show_review: 0 },
+			);
+			const attemptsUsed = (used?.results[0] as { n: number } | undefined)?.n ?? 0;
+			const blocker = startBlocker(settings, attemptsUsed, now);
+			if (blocker) throw forbidden(blocker);
 			const rows = (questions?.results ?? []) as Array<
 				Parameters<typeof parseQuestion>[0] & { points: number }
 			>;
 			if (rows.length === 0) throw conflict("В тесте пока нет вопросов.");
 			const snapshot: Snapshot = {
-				passPercent:
-					(settings?.results[0] as { pass_percent: number } | undefined)?.pass_percent ??
-					DEFAULT_PASS_PERCENT,
+				passPercent: stored?.pass_percent ?? DEFAULT_PASS_PERCENT,
 				// Per-attempt preparation (e.g. matching shuffles its right column) is frozen here.
 				questions: rows.map((row) =>
 					prepareForAttempt({ ...parseQuestion(row), points: row.points }),
 				),
 			};
 			const maxScore = snapshot.questions.reduce((sum, q) => sum + q.points, 0);
+			// The attempt ends at the time limit or the deadline, whichever comes first.
+			const ends = [
+				settings.timeLimitMinutes === null ? null : now + settings.timeLimitMinutes * 60_000,
+				settings.deadline === null ? null : Date.parse(settings.deadline),
+			].filter((t): t is number => t !== null);
+			const endsAt = ends.length ? new Date(Math.min(...ends)).toISOString() : null;
 			// The partial unique index allows one open attempt: a concurrent start just loses the race.
 			await db
 				.prepare(
-					`INSERT INTO attempts (id, item_id, student_id, attempt_number, snapshot, max_score)
+					`INSERT INTO attempts
+						(id, item_id, student_id, attempt_number, snapshot, max_score, started_at, ends_at)
 					 VALUES (?1, ?2, ?3,
 						(SELECT COALESCE(MAX(attempt_number), 0) + 1 FROM attempts
 						 WHERE item_id = ?2 AND student_id = ?3),
-						?4, ?5)
+						?4, ?5, ?6, ?7)
 					 ON CONFLICT DO NOTHING`,
 				)
-				.bind(crypto.randomUUID(), itemId, user.id, JSON.stringify(snapshot), maxScore)
+				.bind(
+					crypto.randomUUID(),
+					itemId,
+					user.id,
+					JSON.stringify(snapshot),
+					maxScore,
+					new Date(now).toISOString(),
+					endsAt,
+				)
 				.run();
 			open = await openAttempt.first<{ id: string; attempt_number: number }>();
 			if (!open) throw new Error("attempt was not created");
@@ -300,41 +449,42 @@ export const studentTestRoutes = new Hono<AppEnv>()
 		return c.json<StartAttemptResponse>({ attemptId: open.id }, status);
 	})
 	.get("/attempts/:attemptId", async (c) => {
-		const row = await ownAttempt(c.env.DB, currentUser(c).id, c.req.param("attemptId"));
-		return c.json<AttemptResponse>({ attempt: toStudentAttempt(row) });
+		const user = currentUser(c);
+		const now = Date.now();
+		let row = await ownAttempt(c.env.DB, user.id, c.req.param("attemptId"));
+		if (overdue(row, now)) {
+			row = (await finish(c.env.DB, user.id, row, {}, { submittedAt: row.ends_at!, expired: true }))
+				.row;
+		}
+		return c.json<AttemptResponse>({ attempt: toStudentAttempt(row, now) });
 	})
-	/** Grades the attempt. Each attempt is graded once; submitting it again is a 409. */
+	/**
+	 * Grades the attempt. Each attempt is graded once; submitting it again is a 409. Answers that
+	 * arrive after the attempt's end plus SUBMIT_GRACE_SECONDS are refused (409), and the attempt
+	 * is closed as expired.
+	 */
 	.post("/attempts/:attemptId/submit", async (c) => {
 		const user = currentUser(c);
 		const attemptId = c.req.param("attemptId");
 		const db = c.env.DB;
+		const now = Date.now();
 		const row = await ownAttempt(db, user.id, attemptId);
 		const body = await readJson(c, submitBody);
 		if (row.submitted_at !== null) {
 			await recordGraded(db, user.id, row);
 			throw conflict(ALREADY_SUBMITTED);
 		}
+		if (overdue(row, now)) {
+			await finish(db, user.id, row, {}, { submittedAt: row.ends_at!, expired: true });
+			throw conflict(TIME_IS_UP);
+		}
 		const snapshot = JSON.parse(row.snapshot) as Snapshot;
 		const answers = parseAnswers(snapshot, body.answers);
-		const grade = gradeAttempt(snapshot.questions, answers, snapshot.passPercent);
-		const submittedAt = new Date().toISOString();
-		const update = await db
-			.prepare(
-				`UPDATE attempts SET answers = ?, results = ?, score = ?, passed = ?, submitted_at = ?
-				 WHERE id = ? AND submitted_at IS NULL`,
-			)
-			.bind(
-				JSON.stringify(answers),
-				JSON.stringify(grade.questions),
-				grade.score,
-				Number(grade.passed),
-				submittedAt,
-				attemptId,
-			)
-			.run();
-		const graded = await ownAttempt(db, user.id, attemptId);
-		await recordGraded(db, user.id, graded);
+		const { closed, row: graded } = await finish(db, user.id, row, answers, {
+			submittedAt: new Date(now).toISOString(),
+			expired: false,
+		});
 		// Lost a race with a parallel submit of the same attempt: that one counts.
-		if (update.meta.changes === 0) throw conflict(ALREADY_SUBMITTED);
-		return c.json<AttemptResponse>({ attempt: toStudentAttempt(graded) });
+		if (!closed) throw conflict(ALREADY_SUBMITTED);
+		return c.json<AttemptResponse>({ attempt: toStudentAttempt(graded, now) });
 	});

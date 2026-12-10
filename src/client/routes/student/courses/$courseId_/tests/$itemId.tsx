@@ -4,7 +4,7 @@ import type { AttemptSummary } from "../../../../../../shared/tests.ts";
 import { orNotFound } from "../../../../../api.ts";
 import { NotFoundState } from "../../../../../components/states.tsx";
 import { Card, ErrorText, PageTitle, Table, Tag } from "../../../../../components/ui.tsx";
-import { plural } from "../../../../../format.ts";
+import { formatDateTime, plural } from "../../../../../format.ts";
 import { studentTestQuery } from "../../../../../queries/tests.ts";
 import { formatScore, StartAttemptButton } from "../../../../../components/tests.tsx";
 
@@ -23,7 +23,7 @@ export const Route = createFileRoute("/student/courses/$courseId_/tests/$itemId"
 
 function TestIntro() {
 	const { courseId, itemId } = Route.useParams();
-	const { test, attempts, best } = useSuspenseQuery(studentTestQuery(itemId)).data;
+	const { test, attempts, best, blocked } = useSuspenseQuery(studentTestQuery(itemId)).data;
 	const open = attempts.find((attempt) => attempt.submittedAt === null);
 	const done = attempts.filter((attempt) => attempt.submittedAt !== null);
 
@@ -45,6 +45,33 @@ function TestIntro() {
 						/>
 						<Fact label="Для зачёта" value={`от ${test.passPercent}%`} />
 					</dl>
+					{(test.deadline || test.timeLimitMinutes || test.maxAttempts) && (
+						<ul className="grid gap-1.5" aria-label="Условия">
+							{test.deadline && (
+								<li>
+									Сдать до: <strong>{formatDateTime(test.deadline)}</strong>
+								</li>
+							)}
+							{test.timeLimitMinutes && (
+								<li>
+									Время на попытку:{" "}
+									<strong>
+										{test.timeLimitMinutes}{" "}
+										{plural(test.timeLimitMinutes, ["минута", "минуты", "минут"])}
+									</strong>
+									. Таймер идёт с начала попытки, по истечении ответы отправятся сами.
+								</li>
+							)}
+							{test.maxAttempts && (
+								<li>
+									Попыток использовано:{" "}
+									<strong>
+										{attempts.length} из {test.maxAttempts}
+									</strong>
+								</li>
+							)}
+						</ul>
+					)}
 					<p>
 						{best ? (
 							<>
@@ -63,6 +90,8 @@ function TestIntro() {
 					</p>
 					{test.questionCount === 0 ? (
 						<ErrorText>В тесте пока нет вопросов.</ErrorText>
+					) : blocked ? (
+						<p className="font-semibold text-danger">{blocked}</p>
 					) : (
 						<StartAttemptButton testId={itemId} resume={open?.id}>
 							{open ? "Продолжить попытку" : done.length > 0 ? "Пройти ещё раз" : "Начать тест"}

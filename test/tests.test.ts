@@ -94,6 +94,10 @@ function saveTest(
 		published: boolean;
 		passPercent?: number;
 		questions: { questionId: string; points: number }[];
+		deadline?: string | null;
+		timeLimitMinutes?: number | null;
+		maxAttempts?: number | null;
+		showReview?: boolean;
 	},
 	cookie = teacher,
 ) {
@@ -268,6 +272,10 @@ describe("test builder", () => {
 			published: false,
 			passPercent: 60,
 			questions: [],
+			deadline: null,
+			timeLimitMinutes: null,
+			maxAttempts: null,
+			showReview: false,
 		});
 
 		const questions = [
@@ -430,9 +438,25 @@ describe("taking a test", () => {
 			maxScore: 5,
 			passed: true,
 			correctCount: 2,
+			expired: false,
+			// The detailed review is off by default: no answer key.
 			questions: [
-				{ questionId: a, pointsEarned: 3, maxPoints: 3, correct: true, answer: "o2" },
-				{ questionId: b, pointsEarned: 2, maxPoints: 2, correct: true, answer: "o2" },
+				{
+					questionId: a,
+					pointsEarned: 3,
+					maxPoints: 3,
+					correct: true,
+					answer: "o2",
+					solution: null,
+				},
+				{
+					questionId: b,
+					pointsEarned: 2,
+					maxPoints: 2,
+					correct: true,
+					answer: "o2",
+					solution: null,
+				},
 			],
 		});
 		const again = await submit(attemptId, { [a]: "o1" });
@@ -752,13 +776,21 @@ describe("multiple choice, text answer and matching", () => {
 		);
 		expect(attempt.result).toMatchObject({ score: 6, maxScore: 8, passed: true, correctCount: 2 });
 		expect(attempt.result?.questions).toEqual([
-			{ questionId: mc, pointsEarned: 2, maxPoints: 2, correct: true, answer: ["ms", "kb"] },
+			{
+				questionId: mc,
+				pointsEarned: 2,
+				maxPoints: 2,
+				correct: true,
+				answer: ["ms", "kb"],
+				solution: null,
+			},
 			{
 				questionId: ta,
 				pointsEarned: 2,
 				maxPoints: 2,
 				correct: true,
 				answer: "  Операционная   СИСТЕМА ",
+				solution: null,
 			},
 			{
 				questionId: mt,
@@ -766,6 +798,7 @@ describe("multiple choice, text answer and matching", () => {
 				maxPoints: 4,
 				correct: false,
 				answer: { l1: "r1", l2: "r2", l3: "r4", l4: "r5" },
+				solution: null,
 			},
 		]);
 		const events = await listEvents(env.DB, { actorId: "usr_student1", itemId, limit: -1 });
@@ -791,5 +824,241 @@ describe("multiple choice, text answer and matching", () => {
 		expect((await submit(attemptId, { [mt]: { l1: 5 } })).status).toBe(400);
 		expect((await submit(attemptId, { [ta]: "x".repeat(501) })).status).toBe(400);
 		expect((await submit(attemptId, { [mt]: { l1: "r1" } })).status).toBe(200);
+	});
+});
+
+describe("deadlines, time limits, attempt limits and the detailed review", () => {
+	type Settings = Omit<Parameters<typeof saveTest>[1], "published" | "questions">;
+
+	/** Saves the settings on publishedTest()'s test: A for 3 points, B for 2. */
+	async function configure(test: { itemId: string; a: string; b: string }, settings: Settings) {
+		const saved = await saveTest(test.itemId, {
+			published: true,
+			questions: [
+				{ questionId: test.a, points: 3 },
+				{ questionId: test.b, points: 2 },
+			],
+			...settings,
+		});
+		expect(saved.status).toBe(204);
+	}
+
+	async function configured(settings: Settings) {
+		const test = await publishedTest();
+		await configure(test, settings);
+		return test;
+	}
+
+	const intro = async (itemId: string) =>
+		json<StudentTestResponse>(await apiRequest(`/student/tests/${itemId}`, { cookie: student }));
+
+	/** Moves the attempt's end into the past, as if the student had been away. */
+	async function endedAgo(attemptId: string, seconds: number) {
+		const endsAt = new Date(Date.now() - seconds * 1000).toISOString();
+		await env.DB.prepare("UPDATE attempts SET ends_at = ? WHERE id = ?")
+			.bind(endsAt, attemptId)
+			.run();
+		return endsAt;
+	}
+
+	it("saves the settings and shows them to the teacher and the student", async () => {
+		const deadline = "2099-01-02T15:30:00+03:00";
+		const { itemId } = await configured({
+			deadline,
+			timeLimitMinutes: 20,
+			maxAttempts: 3,
+			showReview: true,
+		});
+		const editor = await json<TestEditorResponse>(
+			await apiRequest(`/teacher/tests/${itemId}`, { cookie: teacher }),
+		);
+		expect(editor.test).toMatchObject({
+			deadline: "2099-01-02T12:30:00.000Z",
+			timeLimitMinutes: 20,
+			maxAttempts: 3,
+			showReview: true,
+		});
+		const { test, blocked } = await intro(itemId);
+		expect(test).toMatchObject({
+			deadline: "2099-01-02T12:30:00.000Z",
+			timeLimitMinutes: 20,
+			maxAttempts: 3,
+			showReview: true,
+		});
+		expect(blocked).toBeNull();
+	});
+
+	it("rejects invalid settings", async () => {
+		const { itemId, a } = await publishedTest();
+		const base = { published: true, questions: [{ questionId: a, points: 1 }] };
+		for (const bad of [
+			{ deadline: "завтра" },
+			{ timeLimitMinutes: 0 },
+			{ timeLimitMinutes: 1.5 },
+			{ maxAttempts: 0 },
+			{ maxAttempts: 1000 },
+		]) {
+			expect((await saveTest(itemId, { ...base, ...bad } as never)).status).toBe(400);
+		}
+	});
+
+	it("refuses to start after the deadline, but keeps old results readable", async () => {
+		const { itemId, a } = await configured({});
+		const first = await start(itemId);
+		expect((await submit(first, { [a]: "o2" })).status).toBe(200);
+		await env.DB.prepare("UPDATE tests SET deadline = ? WHERE item_id = ?")
+			.bind(new Date(Date.now() - 60_000).toISOString(), itemId)
+			.run();
+		expect((await intro(itemId)).blocked).toBe("Срок сдачи теста прошёл.");
+		const refused = await apiRequest(`/student/tests/${itemId}/attempts`, {
+			method: "POST",
+			cookie: student,
+		});
+		expect(refused.status).toBe(403);
+		expect(((await refused.json()) as { error: { message: string } }).error.message).toBe(
+			"Срок сдачи теста прошёл.",
+		);
+		const old = await apiRequest(`/student/attempts/${first}`, { cookie: student });
+		expect(old.status).toBe(200);
+	});
+
+	it("limits the number of attempts, but an open attempt can always be continued", async () => {
+		const test = await configured({ maxAttempts: 2 });
+		const { itemId, a } = test;
+		const first = await start(itemId);
+		expect((await submit(first, { [a]: "o1" })).status).toBe(200);
+		const second = await start(itemId);
+		// Starting again returns the same open attempt, even at the limit.
+		expect(await start(itemId, student, 200)).toBe(second);
+		expect((await intro(itemId)).blocked).toBeNull();
+		expect((await submit(second, { [a]: "o1" })).status).toBe(200);
+		expect((await intro(itemId)).blocked).toBe("Попытки закончились.");
+		expect(
+			(await apiRequest(`/student/tests/${itemId}/attempts`, { method: "POST", cookie: student }))
+				.status,
+		).toBe(403);
+		// The limit is per student: a classmate still has both attempts.
+		await start(itemId, classmate);
+		// Raising the limit lets the student try again.
+		await configure(test, { maxAttempts: 3 });
+		expect((await intro(itemId)).blocked).toBeNull();
+	});
+
+	it("ends the attempt at the time limit or the deadline, whichever is first", async () => {
+		const { itemId } = await configured({ timeLimitMinutes: 10 });
+		const before = Date.now();
+		const attemptId = await start(itemId);
+		const { attempt } = await json<AttemptResponse>(
+			await apiRequest(`/student/attempts/${attemptId}`, { cookie: student }),
+		);
+		const ends = Date.parse(attempt.endsAt!);
+		expect(ends).toBeGreaterThanOrEqual(before + 10 * 60_000);
+		expect(ends).toBeLessThanOrEqual(Date.now() + 10 * 60_000);
+		expect(Math.abs(Date.parse(attempt.serverNow) - Date.now())).toBeLessThan(5_000);
+
+		const soon = new Date(Date.now() + 2 * 60_000).toISOString();
+		const other = await configured({ timeLimitMinutes: 10, deadline: soon });
+		const capped = await start(other.itemId);
+		const read = await json<AttemptResponse>(
+			await apiRequest(`/student/attempts/${capped}`, { cookie: student }),
+		);
+		expect(read.attempt.endsAt).toBe(soon);
+
+		const unlimited = await configured({});
+		const free = await start(unlimited.itemId);
+		const freeRead = await json<AttemptResponse>(
+			await apiRequest(`/student/attempts/${free}`, { cookie: student }),
+		);
+		expect(freeRead.attempt.endsAt).toBeNull();
+	});
+
+	it("accepts answers within the grace period after the end", async () => {
+		const { itemId, a, b } = await configured({ timeLimitMinutes: 5 });
+		const attemptId = await start(itemId);
+		await endedAgo(attemptId, 10);
+		const late = await json<AttemptResponse>(await submit(attemptId, { [a]: "o2", [b]: "o2" }));
+		expect(late.attempt.result).toMatchObject({ score: 5, passed: true, expired: false });
+	});
+
+	it("closes an attempt whose time ran out as expired, with no points", async () => {
+		const { itemId, a } = await configured({ timeLimitMinutes: 5 });
+		const attemptId = await start(itemId);
+		const endsAt = await endedAgo(attemptId, 120);
+		const refused = await submit(attemptId, { [a]: "o2" });
+		expect(refused.status).toBe(409);
+		expect(((await refused.json()) as { error: { message: string } }).error.message).toBe(
+			"Время на попытку вышло, поэтому ответы не приняты.",
+		);
+		const { attempt } = await json<AttemptResponse>(
+			await apiRequest(`/student/attempts/${attemptId}`, { cookie: student }),
+		);
+		expect(attempt.submittedAt).toBe(endsAt);
+		expect(attempt.result).toMatchObject({ score: 0, passed: false, expired: true });
+		const events = await listEvents(env.DB, { actorId: "usr_student1", itemId, limit: -1 });
+		expect(events.map((e) => e.type).sort()).toEqual([
+			"test_graded",
+			"test_started",
+			"test_submitted",
+		]);
+		expect(events.find((e) => e.type === "test_graded")!.createdAt).toBe(endsAt);
+	});
+
+	it("closes an abandoned attempt when the student comes back, so a new one can start", async () => {
+		const { itemId } = await configured({ timeLimitMinutes: 5, maxAttempts: 2 });
+		const abandoned = await start(itemId);
+		await endedAgo(abandoned, 120);
+		const { attempts, blocked } = await intro(itemId);
+		expect(attempts).toHaveLength(1);
+		expect(attempts[0]).toMatchObject({ id: abandoned, score: 0, passed: false });
+		expect(attempts[0]!.submittedAt).not.toBeNull();
+		expect(blocked).toBeNull();
+		const next = await start(itemId);
+		expect(next).not.toBe(abandoned);
+	});
+
+	it("sends correct answers and explanations only when the review is on", async () => {
+		const test = await configured({});
+		const { itemId, a } = test;
+		const hidden = await json<AttemptResponse>(await submit(await start(itemId), { [a]: "o1" }));
+		expect(hidden.attempt.result!.questions.map((q) => q.solution)).toEqual([null, null]);
+		expect(JSON.stringify(hidden)).not.toContain("Пояснение к вопросу А");
+
+		// The setting applies to past attempts too: the teacher may open the review after the deadline.
+		await configure(test, { showReview: true });
+		const shown = await json<AttemptResponse>(
+			await apiRequest(`/student/attempts/${hidden.attempt.id}`, { cookie: student }),
+		);
+		expect(shown.attempt.result!.questions.map((q) => q.solution)).toEqual([
+			{
+				type: "single_choice",
+				data: {
+					options: [
+						{ id: "o1", text: "Нет" },
+						{ id: "o2", text: "Да" },
+					],
+					correctOptionId: "o2",
+				},
+				explanation: "Пояснение к вопросу А",
+			},
+			{
+				type: "single_choice",
+				data: {
+					options: [
+						{ id: "o1", text: "3" },
+						{ id: "o2", text: "4" },
+						{ id: "o3", text: "5" },
+					],
+					correctOptionId: "o2",
+				},
+				explanation: "",
+			},
+		]);
+
+		// Never before grading: an open attempt has no result at all.
+		const open = await json<AttemptResponse>(
+			await apiRequest(`/student/attempts/${await start(itemId)}`, { cookie: student }),
+		);
+		expect(open.attempt.result).toBeNull();
+		expect(JSON.stringify(open)).not.toContain("correctOptionId");
 	});
 });

@@ -29,6 +29,8 @@ export interface AnswerInputProps<T extends QuestionType> {
 export interface ReviewProps<T extends QuestionType> {
 	view: QuestionViewMap[T];
 	answer: AnswerMap[T] | null;
+	/** The question with its answer key, when the teacher shows the detailed review (#6). */
+	solution?: QuestionDataMap[T];
 }
 
 /**
@@ -44,7 +46,7 @@ export interface QuestionUi<T extends QuestionType> {
 	Summary(props: SummaryProps<T>): ReactNode;
 	/** The student's input. */
 	AnswerInput(props: AnswerInputProps<T>): ReactNode;
-	/** The student's answer after grading (correct answers come with the detailed review, #6). */
+	/** The student's answer after grading, plus the correct one when `solution` is given. */
 	Review(props: ReviewProps<T>): ReactNode;
 }
 
@@ -105,10 +107,18 @@ export function AnswerField({
 export function AnswerReview({
 	question,
 	answer,
+	solution,
 }: {
 	question: QuestionViewContent;
 	answer: Answer | null;
+	solution?: QuestionContent | null;
 }) {
 	const { Review } = uiOf(question.type);
-	return <Review view={question.view} answer={answer} />;
+	return (
+		<Review
+			view={question.view}
+			answer={answer}
+			solution={solution?.type === question.type ? solution.data : undefined}
+		/>
+	);
 }

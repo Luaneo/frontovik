@@ -104,15 +104,40 @@ function ChoiceSummary({ options, correct }: { options: ChoiceOption[]; correct:
 	);
 }
 
-function ChosenReview({ options, chosen }: { options: ChoiceOption[]; chosen: string[] }) {
-	const texts = options.filter((option) => chosen.includes(option.id)).map((o) => o.text);
-	return texts.length > 0 ? (
-		<p>
-			<span className="text-muted">Ваш ответ: </span>
-			{texts.join("; ")}
-		</p>
-	) : (
-		<p className="text-muted">Ответа нет</p>
+function ChosenReview({
+	options,
+	chosen,
+	correct,
+}: {
+	options: ChoiceOption[];
+	chosen: string[];
+	/** The correct option ids, shown with the detailed review. */
+	correct?: string[];
+}) {
+	const texts = (ids: string[]) =>
+		options
+			.filter((option) => ids.includes(option.id))
+			.map((o) => o.text)
+			.join("; ");
+	return (
+		<>
+			{chosen.length > 0 ? (
+				<p>
+					<span className="text-muted">Ваш ответ: </span>
+					{texts(chosen)}
+				</p>
+			) : (
+				<p className="text-muted">Ответа нет</p>
+			)}
+			{correct && (
+				<p>
+					<span className="text-muted">
+						{correct.length > 1 ? "Правильные ответы: " : "Правильный ответ: "}
+					</span>
+					{texts(correct)}
+				</p>
+			)}
+		</>
 	);
 }
 
@@ -155,8 +180,12 @@ export const singleChoiceUi: QuestionUi<"single_choice"> = {
 		<ChoiceSummary options={data.options} correct={[data.correctOptionId]} />
 	),
 	AnswerInput: SingleAnswer,
-	Review: ({ view, answer }: ReviewProps<"single_choice">) => (
-		<ChosenReview options={view.options} chosen={answer ? [answer] : []} />
+	Review: ({ view, answer, solution }: ReviewProps<"single_choice">) => (
+		<ChosenReview
+			options={view.options}
+			chosen={answer ? [answer] : []}
+			correct={solution && [solution.correctOptionId]}
+		/>
 	),
 };
 
@@ -216,7 +245,11 @@ export const multipleChoiceUi: QuestionUi<"multiple_choice"> = {
 		<ChoiceSummary options={data.options} correct={data.correctOptionIds} />
 	),
 	AnswerInput: MultipleAnswer,
-	Review: ({ view, answer }: ReviewProps<"multiple_choice">) => (
-		<ChosenReview options={view.options} chosen={answer ?? []} />
+	Review: ({ view, answer, solution }: ReviewProps<"multiple_choice">) => (
+		<ChosenReview
+			options={view.options}
+			chosen={answer ?? []}
+			correct={solution?.correctOptionIds}
+		/>
 	),
 };

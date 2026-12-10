@@ -9,10 +9,13 @@ import type { QuestionContent } from "../../shared/questions.ts";
 import {
 	type BankQuestion,
 	DEFAULT_PASS_PERCENT,
+	MAX_ATTEMPTS_LIMIT,
 	MAX_QUESTION_POINTS,
 	MAX_TEST_QUESTIONS,
+	MAX_TIME_LIMIT_MINUTES,
 	type QuestionBankResponse,
 	type TestEditorResponse,
+	type TestSettings,
 } from "../../shared/tests.ts";
 import { teacherOwnedQuestion } from "../access.ts";
 import { conflict, HttpError, notFound, readJson } from "../http.ts";
@@ -42,6 +45,11 @@ const testBody = z.object({
 		.refine((list) => new Set(list.map((q) => q.questionId)).size === list.length, {
 			error: "Вопрос добавлен в тест дважды",
 		}),
+	// Settings (#6). Missing means "no limit" / off, like a new test.
+	deadline: z.iso.datetime({ offset: true }).nullable().default(null),
+	timeLimitMinutes: z.int().min(1).max(MAX_TIME_LIMIT_MINUTES).nullable().default(null),
+	maxAttempts: z.int().min(1).max(MAX_ATTEMPTS_LIMIT).nullable().default(null),
+	showReview: z.boolean().default(false),
 });
 
 interface QuestionRow {
@@ -59,6 +67,23 @@ export function parseQuestion(row: QuestionRow) {
 		prompt: row.prompt,
 		explanation: row.explanation,
 		...({ type: row.type, data: JSON.parse(row.data) } as QuestionContent),
+	};
+}
+
+/** The settings columns of `tests` (NULL = no limit). */
+export interface SettingsRow {
+	deadline: string | null;
+	time_limit_minutes: number | null;
+	max_attempts: number | null;
+	show_review: number;
+}
+
+export function toSettings(row: SettingsRow): TestSettings {
+	return {
+		deadline: row.deadline,
+		timeLimitMinutes: row.time_limit_minutes,
+		maxAttempts: row.max_attempts,
+		showReview: row.show_review === 1,
 	};
 }
 
@@ -181,7 +206,8 @@ export const teacherTestRoutes = new Hono<AppEnv>()
 		const [test, questions] = await db.batch([
 			db
 				.prepare(
-					`SELECT i.title, i.published, COALESCE(t.pass_percent, ?2) AS pass_percent
+					`SELECT i.title, i.published, COALESCE(t.pass_percent, ?2) AS pass_percent,
+						t.deadline, t.time_limit_minutes, t.max_attempts, COALESCE(t.show_review, 0) AS show_review
 					 FROM items i LEFT JOIN tests t ON t.item_id = i.id WHERE i.id = ?1`,
 				)
 				.bind(itemId, DEFAULT_PASS_PERCENT),
@@ -192,7 +218,7 @@ export const teacherTestRoutes = new Hono<AppEnv>()
 				.bind(itemId),
 		]);
 		const row = test?.results[0] as
-			| { title: string; published: number; pass_percent: number }
+			| ({ title: string; published: number; pass_percent: number } & SettingsRow)
 			| undefined;
 		if (!row) throw notFound("Тест не найден");
 		return c.json<TestEditorResponse>({
@@ -203,6 +229,7 @@ export const teacherTestRoutes = new Hono<AppEnv>()
 				title: row.title,
 				published: row.published === 1,
 				passPercent: row.pass_percent,
+				...toSettings(row),
 				questions: ((questions?.results ?? []) as { question_id: string; points: number }[]).map(
 					(q) => ({ questionId: q.question_id, points: q.points }),
 				),
@@ -230,11 +257,23 @@ export const teacherTestRoutes = new Hono<AppEnv>()
 		await db.batch([
 			db
 				.prepare(
-					`INSERT INTO tests (item_id, pass_percent, updated_at) VALUES (?1, ?2, ?3)
+					`INSERT INTO tests
+						(item_id, pass_percent, deadline, time_limit_minutes, max_attempts, show_review, updated_at)
+					 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
 					 ON CONFLICT (item_id) DO UPDATE SET
-						pass_percent = excluded.pass_percent, updated_at = excluded.updated_at`,
+						pass_percent = excluded.pass_percent, deadline = excluded.deadline,
+						time_limit_minutes = excluded.time_limit_minutes, max_attempts = excluded.max_attempts,
+						show_review = excluded.show_review, updated_at = excluded.updated_at`,
 				)
-				.bind(itemId, body.passPercent, new Date().toISOString()),
+				.bind(
+					itemId,
+					body.passPercent,
+					body.deadline === null ? null : new Date(body.deadline).toISOString(),
+					body.timeLimitMinutes,
+					body.maxAttempts,
+					Number(body.showReview),
+					new Date().toISOString(),
+				),
 			db
 				.prepare("UPDATE items SET title = ?, published = ? WHERE id = ?")
 				.bind(body.title, Number(body.published), itemId),

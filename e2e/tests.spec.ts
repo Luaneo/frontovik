@@ -23,7 +23,7 @@ async function addQuestion(page: Page, prompt: string, options: string[], correc
 	await page.getByRole("button", { name: "Добавить вопрос" }).click();
 }
 
-test("teacher builds a single-choice test from the bank; the student passes it", async ({
+test("teacher builds a timed single-choice test; the student passes it and sees the review", async ({
 	page,
 }) => {
 	// Its own course, so the seed data other specs rely on stays untouched.
@@ -65,6 +65,10 @@ test("teacher builds a single-choice test from the bank; the student passes it",
 	await page.getByLabel("Баллы за вопрос 2").fill("2");
 	await page.getByRole("button", { name: "Поднять вопрос 2" }).click();
 	await expect(page.getByText("2 вопроса, максимум 3 балла")).toBeVisible();
+	// One timed attempt, with the detailed review.
+	await page.getByLabel("Время на попытку, мин").fill("15");
+	await page.getByLabel("Попыток").fill("1");
+	await page.getByLabel(/подробный разбор/).check();
 	await page.getByLabel(/^Опубликован/).check();
 	await page.getByRole("button", { name: "Сохранить", exact: true }).click();
 	await expect(page.getByText("✓ Сохранено")).toBeVisible();
@@ -77,12 +81,18 @@ test("teacher builds a single-choice test from the bank; the student passes it",
 	await expect(outlineRow).toContainText("Не пройден");
 	await outlineRow.getByRole("link", { name: testTitle }).click();
 	await expect(page.getByRole("heading", { level: 1, name: testTitle })).toBeVisible();
+	await expect(page.getByText("Время на попытку: 15 минут")).toBeVisible();
+	await expect(page.getByText("Попыток использовано: 0 из 1")).toBeVisible();
 	await page.getByRole("button", { name: "Начать тест" }).click();
 
 	const quiz = page.getByRole("form", { name: "Прохождение теста" });
 	await expect(quiz.getByText("Вопрос 1 из 2")).toBeVisible();
+	await expect(page.getByRole("timer", { name: "Осталось времени" })).toHaveText(/^1[45]:\d\d$/);
 	await expect(quiz.getByRole("radiogroup")).toHaveAccessibleName(/Что выполняет команды/);
 	await quiz.getByRole("radio", { name: "Процессор" }).check();
+	// The draft survives a reload.
+	await page.reload();
+	await expect(quiz.getByRole("radio", { name: "Процессор" })).toBeChecked();
 	await expect(quiz.getByRole("button", { name: "Вопрос 1, есть ответ" })).toBeVisible();
 	await quiz.getByRole("button", { name: "Дальше" }).click();
 	await expect(quiz.getByText("Вопрос 2 из 2")).toBeVisible();
@@ -96,9 +106,14 @@ test("teacher builds a single-choice test from the bank; the student passes it",
 	await expect(result.getByText("3 из 3", { exact: true })).toBeVisible();
 	await expect(result.getByText("2 из 2", { exact: true })).toBeVisible();
 	await expect(result.getByText("Ваш ответ: Процессор")).toBeVisible();
+	await expect(result.getByText("Правильный ответ: Процессор")).toBeVisible();
 
 	await result.getByRole("link", { name: "К плану курса" }).click();
 	await expect(outlineRow).toContainText("✓ Пройден");
+	// The only attempt is used up.
+	await outlineRow.getByRole("link", { name: testTitle }).click();
+	await expect(page.getByText("Попытки закончились.")).toBeVisible();
+	await expect(page.getByRole("button", { name: "Пройти ещё раз" })).toHaveCount(0);
 	await signOut(page);
 });
 
