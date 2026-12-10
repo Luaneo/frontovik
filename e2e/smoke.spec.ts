@@ -10,7 +10,7 @@ test("student signs in, sees only the assigned course and its outline", async ({
 
 	await page
 		.getByRole("main")
-		.getByRole("link", { name: /Введение в программирование/ })
+		.getByRole("link", { name: /Демокурс: как устроен компьютер/ })
 		.click();
 	await expect(
 		page.getByRole("heading", { name: "Модуль 1. Как устроен компьютер" }),

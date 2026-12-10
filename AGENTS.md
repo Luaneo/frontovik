@@ -37,7 +37,7 @@ not add one.
 ```sh
 nvm use                      # once per shell; install pnpm 12 once: npm i -g pnpm@12
 pnpm install
-pnpm dev          # migrate + seed the local DB, then start http://localhost:5173
+pnpm dev          # migrate + seed the local DB (+ import content/), then start http://localhost:5173
 pnpm db:reset     # wipe the local DB and re-seed
 pnpm test         # API tests (Workers runtime, isolated D1 per test file)
 pnpm test:e2e     # Playwright smoke tests (starts its own dev server on :5174)
@@ -60,7 +60,11 @@ Demo accounts (local and on the public deploy): `admin/admin123`, `teacher/teach
 ```
 cloudflare.config.ts   Worker name, D1 + KV bindings, assets routing, observability
 migrations/            D1 SQL migrations: NNNN_description.sql, append-only
+content/               Course packages, format v1 (content/demo-course/README.md)
+  intro-programming/   The real course: course.json + materials/*.md, imported once per database
+  demo-course/         Ticket #2's sample course: awaits human review, not imported
 scripts/               Node scripts (DB setup, local and production); run with plain `node`
+  course-package.ts    Reads a package directory for the importer (inlines each `bodyFile`)
 src/shared/            Types and constants used by both client and worker (no runtime deps)
   api.ts               Request/response types for every endpoint
   events.ts            Learning-event contract (lane interface)
@@ -86,7 +90,8 @@ src/worker/            The API Worker
   events.ts            recordEvent() / listEvents() / activityExists(): the ONLY access to the
                        event log
   auth/                Password hashing (PBKDF2) and sessions
-  db/                  Outline queries, seed data
+  db/                  Outline queries, seed data; course-package.ts validates a content package
+                       and builds its import SQL (COURSE_IMPORTS in seed-data.ts lists them)
 src/client/            React SPA (index.html at the repo root is its entry)
   router.tsx           QueryClient + router setup (default pending/error/not-found states)
   styles.css           Tailwind entry: @theme tokens (colors, shadows, radii, fonts)
@@ -154,6 +159,13 @@ docs/design/           variant-4.html: the chosen landing design, the visual ref
 - Uploaded file bytes live in Workers KV (binding `FILES`, key = file id; R2 isn't enabled on
   the account). The `material_files` row is the access record. Only `src/worker/files.ts` touches
   `FILES`, so moving to R2 changes one file.
+- Course packages in `content/` (listed in `COURSE_IMPORTS`) are imported by `db-setup.ts` after
+  the seed, **once per database**: every statement is skipped once the package's
+  `content_imports` row exists, and that row is written last. After that the database is the
+  source of truth (teachers edit the course in the UI, deleted rows stay deleted), so editing a
+  package doesn't change a database that already has it; ship such a fix as a migration. Package
+  ids become database ids as is: prefix them per package (`vvp_…`). The package is validated with
+  the same zod schemas as the question editor.
 
 ### Learning events (the contract between lanes)
 
@@ -275,6 +287,9 @@ docs/design/           variant-4.html: the chosen landing design, the visual ref
 - **API tests** cover the ticket's behaviour **and its access rules**: the right role gets
   200, other roles get 403, and other users' data gets 404. Use the helpers in
   `test/helpers.ts` (`signInDemo`, `createUser`, `apiRequest`).
+- API tests don't import the course packages. `test/course-package.test.ts` imports the real
+  course itself; the workers runtime has no file system, so `vitest.config.ts` hands the package
+  over as the `INTRO_COURSE_PACKAGE` binding.
 - Each test file gets fresh, isolated storage with migrations and seed applied. Tests in one
   file share state, so create your own extra rows instead of mutating seed rows other tests
   rely on.
@@ -287,9 +302,9 @@ docs/design/           variant-4.html: the chosen landing design, the visual ref
 **Every push to `main` that passes CI goes live** at
 <https://intro-programming.select-money.workers.dev>. Send that link to testers; the demo
 accounts above work there too. The `deploy` job in `.github/workflows/ci.yml` runs
-`pnpm db:setup:remote` (apply new migrations to the production D1, then seed demo data with
-INSERT OR IGNORE, so existing rows are kept), then `pnpm build` and `cf deploy --prebuilt`. Pull
-requests are checked but not deployed.
+`pnpm db:setup:remote` (apply new migrations to the production D1, seed demo data with
+INSERT OR IGNORE, so existing rows are kept, and import course packages not yet imported), then
+`pnpm build` and `cf deploy --prebuilt`. Pull requests are checked but not deployed.
 
 - Migrations reach production **before** the new code does, while the old version is still
   serving. Keep them additive: add tables and columns. To drop or rename something, first ship
@@ -297,6 +312,9 @@ requests are checked but not deployed.
 - Seed data lands in production too. Add new demo rows there only if testers should see them.
   Because the seed runs on every deploy, a seeded row deleted in production comes back with
   the next deploy (edits are kept: INSERT OR IGNORE).
+- `cf d1 raw --batch` takes the statements as one command-line argument, and Linux caps one
+  argument at 128 KiB, so `db-setup.ts` sends them in batches of up to 100 KB (each one is a
+  transaction). Imports survive a partial run: they are INSERT OR IGNORE, guard row last.
 - A manual deploy from a laptop: `npx cf auth login`, then `pnpm ship`. Don't use
   `pnpm deploy`; that's a pnpm built-in command, not our script.
 - Database ids are in `scripts/d1-ids.ts`: a fixed local id for dev and tests, plus the
@@ -323,4 +341,7 @@ requests are checked but not deployed.
   `recordEvent()` with fixed timestamps and stable idempotency keys; it never touches remote D1.
 - Analytics reads complete history through `listEvents()` (explicit `limit: -1`), not its default
   1000-event preview. Published outline items alone count toward completion.
-- Content for ticket 02 lives in `content/demo-course/` and awaits human content review.
+- Content for ticket 02 lives in `content/demo-course/` and awaits human content review. The real
+  course «Введение в программирование» (`content/intro-programming/`, course id `vvp`) is adapted
+  from the lecturer's ПУД, slides and guides; its self-check tests want the lecturer's review. The
+  seeded demo course `crs_intro` is now «Демокурс: как устроен компьютер» (migration 0007).

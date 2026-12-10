@@ -168,7 +168,7 @@ describe("admin", () => {
 				name: "ИВТ-101",
 				studentCount: 2,
 				teacherNames: ["Иванова Мария Петровна"],
-				courseTitles: ["Введение в программирование"],
+				courseTitles: ["Демокурс: как устроен компьютер"],
 			},
 		]);
 		expect(overview.courses.map((course) => [course.id, course.groupCount])).toEqual([

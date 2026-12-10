@@ -9,7 +9,7 @@ test("student sees achievements, module completion and test history", async ({ p
 	}
 	await page
 		.getByRole("main")
-		.getByRole("link", { name: /Введение в программирование/ })
+		.getByRole("link", { name: /Демокурс: как устроен компьютер/ })
 		.click();
 	await expect(page.getByRole("progressbar", { name: "Прогресс курса" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Результаты тестов" })).toBeVisible();
@@ -19,7 +19,7 @@ test("student sees achievements, module completion and test history", async ({ p
 
 test("teacher opens assigned group results and question statistics", async ({ page }) => {
 	await signIn(page, "teacher", "teacher123");
-	await page.getByRole("link", { name: "Введение в программирование — результаты" }).click();
+	await page.getByRole("link", { name: "Демокурс: как устроен компьютер — результаты" }).click();
 	await expect(page.getByRole("heading", { name: "Результаты группы ИВТ-101" })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Средние показатели группы" })).toBeVisible();
 	await expect(

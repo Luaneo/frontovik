@@ -49,6 +49,19 @@ export const DEMO_IDS = {
 	unassignedCourse: "crs_draft",
 } as const;
 
+/**
+ * Course packages that scripts/db-setup.ts imports after the seed, once per database (locally, for
+ * e2e and in production). API tests don't import them, except test/course-package.test.ts.
+ */
+export const COURSE_IMPORTS = [
+	{
+		// The course «Введение в программирование»: ПУД, lectures and self-check tests.
+		dir: "content/intro-programming",
+		ownerId: "usr_teacher",
+		groupIds: [DEMO_IDS.group],
+	},
+] as const;
+
 const MODULES = [
 	{ id: "mod_intro_1", courseId: "crs_intro", title: "Как устроен компьютер", position: 1 },
 	{ id: "mod_intro_2", courseId: "crs_intro", title: "Представление информации", position: 2 },
@@ -309,8 +322,9 @@ export async function buildSeedStatements(): Promise<SeedStatement[]> {
 			sql: "INSERT OR IGNORE INTO courses (id, title, description, owner_id) VALUES (?, ?, ?, ?)",
 			params: [
 				DEMO_IDS.assignedCourse,
-				"Введение в программирование",
-				"Адаптационный курс для первокурсников перед дисциплиной «Алгоритмы и алгоритмические языки».",
+				// Renamed in migration 0007 in existing databases; the real course has the old title.
+				"Демокурс: как устроен компьютер",
+				"Небольшой демонстрационный курс: два модуля для знакомства с платформой.",
 				"usr_teacher",
 			],
 		},
