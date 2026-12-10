@@ -6,7 +6,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Answers, GradedQuestion, QuestionContent } from "../../shared/questions.ts";
-import { gradeAttempt, toView } from "../../shared/questions.ts";
+import { gradeAttempt, prepareForAttempt, toView } from "../../shared/questions.ts";
 import {
 	type AttemptResponse,
 	type AttemptSummary,
@@ -268,7 +268,10 @@ export const studentTestRoutes = new Hono<AppEnv>()
 				passPercent:
 					(settings?.results[0] as { pass_percent: number } | undefined)?.pass_percent ??
 					DEFAULT_PASS_PERCENT,
-				questions: rows.map((row) => ({ ...parseQuestion(row), points: row.points })),
+				// Per-attempt preparation (e.g. matching shuffles its right column) is frozen here.
+				questions: rows.map((row) =>
+					prepareForAttempt({ ...parseQuestion(row), points: row.points }),
+				),
 			};
 			const maxScore = snapshot.questions.reduce((sum, q) => sum + q.points, 0);
 			// The partial unique index allows one open attempt: a concurrent start just loses the race.

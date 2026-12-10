@@ -606,3 +606,190 @@ describe("taking a test", () => {
 		expect(attempt.questions.map((q) => q.id)).toEqual(["itm_intro_1_2:q1", "itm_intro_1_2:q2"]);
 	});
 });
+
+describe("multiple choice, text answer and matching", () => {
+	const multipleChoice: QuestionInput = {
+		type: "multiple_choice",
+		prompt: "Устройства ввода?",
+		explanation: "",
+		data: {
+			options: [
+				{ id: "kb", text: "Клавиатура" },
+				{ id: "pr", text: "Принтер" },
+				{ id: "ms", text: "Мышь" },
+			],
+			correctOptionIds: ["kb", "ms"],
+		},
+	};
+	const textAnswer: QuestionInput = {
+		type: "text_answer",
+		prompt: "Что управляет ресурсами компьютера?",
+		explanation: "",
+		data: { acceptedAnswers: ["операционная система", "ОС"] },
+	};
+	const matchingQuestion: QuestionInput = {
+		type: "matching",
+		prompt: "Соотнесите",
+		explanation: "",
+		data: {
+			left: [
+				{ id: "l1", text: "Процессор" },
+				{ id: "l2", text: "Память" },
+				{ id: "l3", text: "SSD" },
+				{ id: "l4", text: "Монитор" },
+			],
+			right: [
+				{ id: "r1", text: "Выполнение" },
+				{ id: "r2", text: "Рабочие данные" },
+				{ id: "r3", text: "Файлы" },
+				{ id: "r4", text: "Изображение" },
+				{ id: "r5", text: "Лишнее" },
+			],
+			correctPairs: [
+				{ leftId: "l1", rightId: "r1" },
+				{ leftId: "l2", rightId: "r2" },
+				{ leftId: "l3", rightId: "r3" },
+				{ leftId: "l4", rightId: "r4" },
+			],
+		},
+	};
+
+	async function mixedTest() {
+		const { courseId, moduleId } = await newCourse();
+		const mc = await newQuestion(courseId, multipleChoice);
+		const ta = await newQuestion(courseId, textAnswer);
+		const mt = await newQuestion(courseId, matchingQuestion);
+		const itemId = await newTest(moduleId);
+		const saved = await saveTest(itemId, {
+			published: true,
+			questions: [
+				{ questionId: mc, points: 2 },
+				{ questionId: ta, points: 2 },
+				{ questionId: mt, points: 4 },
+			],
+		});
+		expect(saved.status).toBe(204);
+		await apiRequest(`/teacher/courses/${courseId}/groups`, {
+			method: "PUT",
+			cookie: teacher,
+			body: { groupIds: [GROUP] },
+		});
+		return { itemId, mc, ta, mt };
+	}
+
+	it("validates each type's data with a readable message", async () => {
+		const { courseId } = await newCourse();
+		const post = async (body: unknown) => {
+			const response = await apiRequest(`/teacher/courses/${courseId}/questions`, {
+				cookie: teacher,
+				body,
+			});
+			expect(response.status).toBe(400);
+			return ((await response.json()) as { error: { message: string } }).error.message;
+		};
+		expect(
+			await post({ ...multipleChoice, data: { ...multipleChoice.data, correctOptionIds: [] } }),
+		).toBe("Отметьте хотя бы один правильный вариант");
+		expect(
+			await post({ ...multipleChoice, data: { ...multipleChoice.data, correctOptionIds: ["zz"] } }),
+		).toBe("Правильные варианты должны быть среди вариантов ответа");
+		await post({ ...textAnswer, data: { acceptedAnswers: [] } });
+		await post({ ...textAnswer, data: { acceptedAnswers: ["  "] } });
+		const data = matchingQuestion.data as { correctPairs: unknown[] };
+		expect(
+			await post({
+				...matchingQuestion,
+				data: { ...matchingQuestion.data, correctPairs: data.correctPairs.slice(1) },
+			}),
+		).toBe("У каждого левого элемента должна быть своя пара справа");
+		expect(
+			await post({
+				...matchingQuestion,
+				data: {
+					...matchingQuestion.data,
+					correctPairs: [
+						{ leftId: "l1", rightId: "r1" },
+						{ leftId: "l2", rightId: "r1" },
+						{ leftId: "l3", rightId: "r3" },
+						{ leftId: "l4", rightId: "r4" },
+					],
+				},
+			}),
+		).toBe("У каждого левого элемента должна быть своя пара справа");
+	});
+
+	it("keeps answer keys on the server and the shuffled order stable within an attempt", async () => {
+		const { itemId, mt } = await mixedTest();
+		const attemptId = await start(itemId);
+		const first = await apiRequest(`/student/attempts/${attemptId}`, { cookie: student });
+		const text = await first.text();
+		for (const secret of ["correctOptionIds", "acceptedAnswers", "correctPairs", "операционная"]) {
+			expect(text).not.toContain(secret);
+		}
+		const { attempt } = JSON.parse(text) as AttemptResponse;
+		const matching = attempt.questions.find((q) => q.id === mt);
+		if (matching?.type !== "matching") throw new Error("no matching question");
+		const order = matching.view.right.map((r) => r.id);
+		expect([...order].sort()).toEqual(["r1", "r2", "r3", "r4", "r5"]);
+		expect(order).not.toEqual(["r1", "r2", "r3", "r4", "r5"]);
+		// Reloading the attempt shows the same order.
+		const again = await json<AttemptResponse>(
+			await apiRequest(`/student/attempts/${attemptId}`, { cookie: student }),
+		);
+		const reloaded = again.attempt.questions.find((q) => q.id === mt);
+		expect(reloaded?.type === "matching" && reloaded.view.right.map((r) => r.id)).toEqual(order);
+	});
+
+	it("grades every type, with partial credit for matching", async () => {
+		const { itemId, mc, ta, mt } = await mixedTest();
+		const attemptId = await start(itemId);
+		const { attempt } = await json<AttemptResponse>(
+			await submit(attemptId, {
+				[mc]: ["ms", "kb"],
+				[ta]: "  Операционная   СИСТЕМА ",
+				[mt]: { l1: "r1", l2: "r2", l3: "r4", l4: "r5" },
+			}),
+		);
+		expect(attempt.result).toMatchObject({ score: 6, maxScore: 8, passed: true, correctCount: 2 });
+		expect(attempt.result?.questions).toEqual([
+			{ questionId: mc, pointsEarned: 2, maxPoints: 2, correct: true, answer: ["ms", "kb"] },
+			{
+				questionId: ta,
+				pointsEarned: 2,
+				maxPoints: 2,
+				correct: true,
+				answer: "  Операционная   СИСТЕМА ",
+			},
+			{
+				questionId: mt,
+				pointsEarned: 2,
+				maxPoints: 4,
+				correct: false,
+				answer: { l1: "r1", l2: "r2", l3: "r4", l4: "r5" },
+			},
+		]);
+		const events = await listEvents(env.DB, { actorId: "usr_student1", itemId, limit: -1 });
+		const graded = events.find((e) => e.type === "test_graded");
+		expect(graded?.type === "test_graded" && graded.payload.questions[2]).toEqual({
+			questionId: mt,
+			pointsEarned: 2,
+			maxPoints: 4,
+		});
+
+		// A wrong subset and a near-miss text are worth nothing.
+		const second = await start(itemId);
+		const wrong = await json<AttemptResponse>(await submit(second, { [mc]: ["kb"], [ta]: "ОС." }));
+		expect(wrong.attempt.result).toMatchObject({ score: 0, passed: false, correctCount: 0 });
+	});
+
+	it("rejects answers of the wrong shape for their type", async () => {
+		const { itemId, mc, ta, mt } = await mixedTest();
+		const attemptId = await start(itemId);
+		expect((await submit(attemptId, { [mc]: "kb" })).status).toBe(400);
+		expect((await submit(attemptId, { [ta]: ["ОС"] })).status).toBe(400);
+		expect((await submit(attemptId, { [mt]: ["r1"] })).status).toBe(400);
+		expect((await submit(attemptId, { [mt]: { l1: 5 } })).status).toBe(400);
+		expect((await submit(attemptId, { [ta]: "x".repeat(501) })).status).toBe(400);
+		expect((await submit(attemptId, { [mt]: { l1: "r1" } })).status).toBe(200);
+	});
+});

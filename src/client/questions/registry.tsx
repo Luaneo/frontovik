@@ -8,7 +8,9 @@ import type {
 	QuestionViewContent,
 	QuestionViewMap,
 } from "../../shared/questions.ts";
-import { singleChoiceUi } from "./single-choice.tsx";
+import { multipleChoiceUi, singleChoiceUi } from "./choice.tsx";
+import { matchingUi } from "./matching.tsx";
+import { textAnswerUi } from "./text-answer.tsx";
 
 export interface EditorProps<T extends QuestionType> {
 	data: QuestionDataMap[T];
@@ -48,6 +50,9 @@ export interface QuestionUi<T extends QuestionType> {
 
 export const QUESTION_UI: { [T in QuestionType]: QuestionUi<T> } = {
 	single_choice: singleChoiceUi,
+	multiple_choice: multipleChoiceUi,
+	text_answer: textAnswerUi,
+	matching: matchingUi,
 };
 
 /** The registry entry for a type. (One cast, because TS can't correlate the union.) */

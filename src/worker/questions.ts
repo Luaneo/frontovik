@@ -5,25 +5,71 @@
 import { z } from "zod";
 import type { AnswerMap, QuestionDataMap, QuestionType } from "../shared/questions.ts";
 
-const optionId = z.string().trim().min(1).max(64);
-const options = z
-	.array(z.object({ id: optionId, text: z.string().trim().min(1).max(500) }))
-	.min(2)
-	.max(10)
-	.refine((list) => new Set(list.map((option) => option.id)).size === list.length, {
-		error: "Варианты ответа повторяются",
-	});
+const MAX_ITEMS = 10;
+
+const itemId = z.string().trim().min(1).max(64);
+const itemText = z.string().trim().min(1).max(500);
+
+/** 2–10 labelled items with distinct ids. */
+const items = (duplicateMessage: string) =>
+	z
+		.array(z.object({ id: itemId, text: itemText }))
+		.min(2)
+		.max(MAX_ITEMS)
+		.refine((list) => new Set(list.map((item) => item.id)).size === list.length, {
+			error: duplicateMessage,
+		});
+
+const options = items("Варианты ответа повторяются");
 
 export const QUESTION_SCHEMAS: {
 	[T in QuestionType]: { data: z.ZodType<QuestionDataMap[T]>; answer: z.ZodType<AnswerMap[T]> };
 } = {
 	single_choice: {
 		data: z
-			.object({ options, correctOptionId: optionId })
+			.object({ options, correctOptionId: itemId })
 			.refine((data) => data.options.some((option) => option.id === data.correctOptionId), {
 				error: "Отметьте правильный вариант ответа",
 			}),
-		answer: optionId,
+		answer: itemId,
+	},
+	multiple_choice: {
+		data: z
+			.object({ options, correctOptionIds: z.array(itemId).max(MAX_ITEMS) })
+			.refine((data) => data.correctOptionIds.length > 0, {
+				error: "Отметьте хотя бы один правильный вариант",
+			})
+			.refine(
+				(data) =>
+					new Set(data.correctOptionIds).size === data.correctOptionIds.length &&
+					data.correctOptionIds.every((id) => data.options.some((option) => option.id === id)),
+				{ error: "Правильные варианты должны быть среди вариантов ответа" },
+			),
+		answer: z.array(itemId).max(MAX_ITEMS),
+	},
+	text_answer: {
+		data: z.object({
+			acceptedAnswers: z.array(z.string().trim().min(1).max(200)).min(1).max(20),
+		}),
+		answer: z.string().max(500),
+	},
+	matching: {
+		data: z
+			.object({
+				left: items("Левые элементы повторяются"),
+				right: items("Правые элементы повторяются"),
+				correctPairs: z.array(z.object({ leftId: itemId, rightId: itemId })).max(MAX_ITEMS),
+			})
+			.refine(
+				({ left, right, correctPairs }) =>
+					// Exactly one pair per left item, each right item in at most one pair.
+					correctPairs.length === left.length &&
+					left.every((l) => correctPairs.filter((p) => p.leftId === l.id).length === 1) &&
+					correctPairs.every((p) => right.some((r) => r.id === p.rightId)) &&
+					new Set(correctPairs.map((p) => p.rightId)).size === correctPairs.length,
+				{ error: "У каждого левого элемента должна быть своя пара справа" },
+			),
+		answer: z.record(itemId, itemId),
 	},
 };
 
@@ -39,4 +85,11 @@ export const questionInput = z.discriminatedUnion("type", [
 		data: QUESTION_SCHEMAS.single_choice.data,
 		...common,
 	}),
+	z.object({
+		type: z.literal("multiple_choice"),
+		data: QUESTION_SCHEMAS.multiple_choice.data,
+		...common,
+	}),
+	z.object({ type: z.literal("text_answer"), data: QUESTION_SCHEMAS.text_answer.data, ...common }),
+	z.object({ type: z.literal("matching"), data: QUESTION_SCHEMAS.matching.data, ...common }),
 ]);

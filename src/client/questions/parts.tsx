@@ -27,19 +27,55 @@ export function OptionCard({
 			/>
 			<span
 				className={cx(
-					"flex min-h-16 items-center gap-3 rounded-control border-3 border-ink bg-paper px-3.5 py-3 font-display text-[1.0625rem] leading-[1.2] font-bold break-words shadow-lift transition-[translate,box-shadow,background-color,color] duration-75 ease-out",
+					"flex min-h-16 items-center gap-3 rounded-control border-3 border-ink bg-paper px-3.5 py-3 font-display text-[1.0625rem] leading-[1.2] font-bold shadow-lift transition-[translate,box-shadow,background-color,color] duration-75 ease-out",
 					"peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ink",
 					"peer-[:hover:not(:checked)]:-translate-px peer-[:hover:not(:checked)]:shadow-lift-hover",
 					"peer-checked:translate-1 peer-checked:bg-ink peer-checked:text-on-ink peer-checked:shadow-none",
 					// The radio/checkbox mark drawn before the text.
-					"before:size-5.5 before:shrink-0 before:border-3 before:border-ink before:bg-surface",
-					type === "radio" ? "before:rounded-full" : "before:rounded-md",
-					"peer-checked:before:border-on-ink peer-checked:before:bg-on-ink peer-checked:before:inset-ring-3 peer-checked:before:inset-ring-ink",
+					"before:grid before:size-5.5 before:shrink-0 before:place-items-center before:border-3 before:border-ink before:bg-surface before:text-sm before:leading-none before:font-extrabold",
+					"peer-checked:before:border-on-ink peer-checked:before:bg-on-ink",
+					type === "radio"
+						? "before:rounded-full peer-checked:before:inset-ring-3 peer-checked:before:inset-ring-ink"
+						: "before:rounded-md peer-checked:before:text-ink peer-checked:before:content-['✓']",
 				)}
 			>
-				{children}
+				<span className="min-w-0 break-words hyphens-auto">{children}</span>
 			</span>
 		</label>
+	);
+}
+
+/**
+ * A native select in the sticker style; once something is chosen it turns ink and presses down,
+ * like a checked option card.
+ */
+export function StickerSelect({ className, ...props }: ComponentProps<"select">) {
+	const chosen = props.value !== undefined && props.value !== "";
+	return (
+		<div
+			className={cx(
+				"relative transition-[translate] duration-75 ease-out",
+				chosen && "translate-1",
+				className,
+			)}
+		>
+			<select
+				className={cx(
+					"min-h-12 w-full cursor-pointer appearance-none truncate rounded-control border-3 border-ink py-2.5 pr-10 pl-3 font-medium transition-[box-shadow,background-color,color] duration-75 [&_option]:bg-paper [&_option]:text-ink",
+					chosen ? "bg-ink text-on-ink" : "bg-paper text-ink shadow-lift hover:shadow-lift-hover",
+				)}
+				{...props}
+			/>
+			<span
+				aria-hidden
+				className={cx(
+					"pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-lg leading-none font-bold",
+					chosen ? "text-on-ink" : "text-ink",
+				)}
+			>
+				▾
+			</span>
+		</div>
 	);
 }
 

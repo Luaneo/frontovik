@@ -89,7 +89,8 @@ src/client/            React SPA (index.html at the repo root is its entry)
   components/Markdown.tsx  The ONLY way to render material text (safe Markdown)
   components/tests.tsx  StartAttemptButton, formatScore()
   questions/           Question types in the browser: registry.tsx (Editor, Summary, AnswerInput,
-                       Review per type), parts.tsx (option cards, step dots from the design)
+                       Review per type; one file per type), parts.tsx (option cards, step dots,
+                       sticker select from the design), editing.tsx (editor rows)
   useReadToEnd.ts      Marks a material studied after MATERIAL_SCROLL_THRESHOLD of it was seen
   auth.ts              requireRole() route guard, useLogin() / useLogout()
   api.ts               api() fetch wrapper (POST when given a body), apiUpload(), ApiError,
@@ -176,6 +177,13 @@ docs/design/           variant-4.html: the chosen landing design, the visual ref
 - Correct answers and explanations never leave the server for students: attempts go through
   `toView()`. The result shows the student's own answers and marks; correct answers arrive with
   the detailed review in #6.
+- Types (#5): single choice; multiple choice (all or nothing: the chosen set must equal the
+  correct set); text answer (`normalizeTextAnswer`: trim, collapse spaces, lower case, ё → е;
+  punctuation counts, so the teacher lists every accepted form); matching (one dropdown per left
+  item, partial credit = points × correct pairs / pairs, extra right items are distractors).
+  Data follows the `content/demo-course` format, so the importer (#11) stores it as is.
+- `forAttempt` (optional per type) adapts a question when an attempt starts and is frozen into
+  the snapshot: matching shuffles its right column there, so the order survives a reload.
 - A new question type implements the contract in four places, and typecheck fails until all
   exist: `src/shared/questions.ts` (`QuestionDataMap`, `QuestionViewMap`, `AnswerMap`,
   `QUESTION_KINDS` with `toView`/`isAnswered`/`score`), `src/worker/questions.ts`

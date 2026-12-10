@@ -1,5 +1,5 @@
 /**
- * Question types: the contract every type implements (ticket #4 adds single choice, #5 the rest).
+ * Question types: the contract every type implements (tickets #4 and #5).
  *
  * A type supplies four things:
  * - here, pure and shared with the browser: its data (with the correct answer), the view a student
@@ -11,11 +11,19 @@
  * of its parts.
  */
 
-export const QUESTION_TYPES = ["single_choice"] as const;
+export const QUESTION_TYPES = [
+	"single_choice",
+	"multiple_choice",
+	"text_answer",
+	"matching",
+] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
 export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
 	single_choice: "Один правильный ответ",
+	multiple_choice: "Несколько правильных ответов",
+	text_answer: "Ответ текстом",
+	matching: "Сопоставление",
 };
 
 export interface ChoiceOption {
@@ -23,19 +31,39 @@ export interface ChoiceOption {
 	text: string;
 }
 
+export interface MatchingPair {
+	leftId: string;
+	rightId: string;
+}
+
 /** Teacher-side data per type, including the correct answer. Never sent to a student before grading. */
 export interface QuestionDataMap {
 	single_choice: { options: ChoiceOption[]; correctOptionId: string };
+	multiple_choice: { options: ChoiceOption[]; correctOptionIds: string[] };
+	/** Every accepted form, compared after normalizeTextAnswer(). */
+	text_answer: { acceptedAnswers: string[] };
+	/** One right item per left item; extra right items are distractors. */
+	matching: { left: ChoiceOption[]; right: ChoiceOption[]; correctPairs: MatchingPair[] };
 }
 
 /** What a student sees while answering. */
 export interface QuestionViewMap {
 	single_choice: { options: ChoiceOption[] };
+	multiple_choice: { options: ChoiceOption[] };
+	text_answer: Record<string, never>;
+	/** `right` is in the attempt's own shuffled order. */
+	matching: { left: ChoiceOption[]; right: ChoiceOption[] };
 }
 
 /** A student's answer per type. An unanswered question is simply missing from the answers. */
 export interface AnswerMap {
+	/** The chosen option id. */
 	single_choice: string;
+	/** The chosen option ids, in any order. */
+	multiple_choice: string[];
+	text_answer: string;
+	/** Right item id by left item id; unanswered rows are missing. */
+	matching: Record<string, string>;
 }
 
 export type Answer = AnswerMap[QuestionType];
@@ -53,6 +81,11 @@ export type QuestionViewContent = {
 }[QuestionType];
 
 export interface QuestionKind<T extends QuestionType> {
+	/**
+	 * Optional: adapts the data for one attempt when it starts (matching shuffles its right
+	 * column). The result is stored in the attempt's snapshot, so it stays the same on reload.
+	 */
+	forAttempt?(data: QuestionDataMap[T], random: () => number): QuestionDataMap[T];
 	/** Drops the correct answer. */
 	toView(data: QuestionDataMap[T]): QuestionViewMap[T];
 	/** Whether the student gave an answer at all (for the step dots and the «no answer» hint). */
@@ -61,11 +94,64 @@ export interface QuestionKind<T extends QuestionType> {
 	score(data: QuestionDataMap[T], answer: AnswerMap[T] | undefined): number;
 }
 
+/**
+ * Text answers are compared after this: trimmed, inner whitespace collapsed to one space,
+ * lower case, «ё» read as «е». Punctuation and units are kept: list every accepted form.
+ */
+export function normalizeTextAnswer(text: string): string {
+	return text.trim().replace(/\s+/g, " ").toLowerCase().replaceAll("ё", "е");
+}
+
+/** A shuffled copy that never keeps the original order (when there are two or more items). */
+export function shuffled<T>(items: readonly T[], random: () => number): T[] {
+	const copy = [...items];
+	for (let i = copy.length - 1; i > 0; i--) {
+		const j = Math.floor(random() * (i + 1));
+		[copy[i], copy[j]] = [copy[j]!, copy[i]!];
+	}
+	// An unchanged order would show the matching pairs as typed: rotate by one instead.
+	if (copy.length > 1 && copy.every((item, index) => item === items[index])) {
+		copy.push(copy.shift()!);
+	}
+	return copy;
+}
+
 export const QUESTION_KINDS: { [T in QuestionType]: QuestionKind<T> } = {
 	single_choice: {
 		toView: ({ options }) => ({ options }),
 		isAnswered: (answer) => answer !== undefined && answer !== "",
 		score: (data, answer) => (answer === data.correctOptionId ? 1 : 0),
+	},
+	multiple_choice: {
+		toView: ({ options }) => ({ options }),
+		isAnswered: (answer) => (answer?.length ?? 0) > 0,
+		// All or nothing: the chosen set must equal the correct set exactly.
+		score: (data, answer) => {
+			const chosen = new Set(answer ?? []);
+			const correct = new Set(data.correctOptionIds);
+			return chosen.size === correct.size && [...correct].every((id) => chosen.has(id)) ? 1 : 0;
+		},
+	},
+	text_answer: {
+		toView: () => ({}),
+		isAnswered: (answer) => (answer ?? "").trim() !== "",
+		score: (data, answer) => {
+			const given = normalizeTextAnswer(answer ?? "");
+			return given !== "" && data.acceptedAnswers.some((a) => normalizeTextAnswer(a) === given)
+				? 1
+				: 0;
+		},
+	},
+	matching: {
+		forAttempt: (data, random) => ({ ...data, right: shuffled(data.right, random) }),
+		toView: ({ left, right }) => ({ left, right }),
+		isAnswered: (answer) => Object.values(answer ?? {}).some(Boolean),
+		// Partial credit: the share of left items matched correctly.
+		score: (data, answer) => {
+			if (data.left.length === 0) return 0;
+			const right = data.correctPairs.filter((pair) => answer?.[pair.leftId] === pair.rightId);
+			return right.length / data.left.length;
+		},
 	},
 };
 
@@ -75,7 +161,19 @@ function kindOf(type: QuestionType): QuestionKind<QuestionType> {
 }
 
 export function toView(question: QuestionContent): QuestionViewContent {
-	return { type: question.type, view: kindOf(question.type).toView(question.data) };
+	return {
+		type: question.type,
+		view: kindOf(question.type).toView(question.data),
+	} as QuestionViewContent;
+}
+
+/** The question as frozen into a new attempt (see QuestionKind.forAttempt). */
+export function prepareForAttempt<Q extends QuestionContent>(
+	question: Q,
+	random: () => number = Math.random,
+): Q {
+	const kind = kindOf(question.type);
+	return kind.forAttempt ? { ...question, data: kind.forAttempt(question.data, random) } : question;
 }
 
 export function isAnswered(type: QuestionType, answer: Answer | undefined): boolean {
