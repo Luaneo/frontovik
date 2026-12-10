@@ -1,11 +1,17 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { AdminDashboard } from "../../components/admin-dashboard.tsx";
+import { dashboardQuery } from "../../queries/analytics.ts";
 import { ROLE_LABELS, ROLES } from "../../../shared/roles.ts";
 import { Card, PageTitle, SectionTitle, Table } from "../../components/ui.tsx";
 import { adminOverviewQuery } from "../../queries/admin.ts";
 
 export const Route = createFileRoute("/admin/")({
-	loader: ({ context }) => context.queryClient.ensureQueryData(adminOverviewQuery),
+	loader: ({ context }) =>
+		Promise.all([
+			context.queryClient.ensureQueryData(adminOverviewQuery),
+			context.queryClient.ensureQueryData(dashboardQuery),
+		]),
 	component: AdminHome,
 });
 
@@ -14,6 +20,9 @@ function AdminHome() {
 	return (
 		<>
 			<PageTitle>Администрирование</PageTitle>
+			<p className="mb-4">
+				<Link to="/admin/manage">Пользователи и группы</Link>
+			</p>
 			<dl className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-4">
 				{ROLES.map((role) => (
 					<Card key={role}>
@@ -43,6 +52,7 @@ function AdminHome() {
 					</tr>
 				))}
 			</Table>
+			<AdminDashboard />
 		</>
 	);
 }

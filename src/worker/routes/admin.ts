@@ -1,3 +1,6 @@
+import { dashboard } from "../analytics.ts";
+import type { DashboardResponse } from "../../shared/analytics.ts";
+import { adminManagementRoutes } from "./admin-management.ts";
 import { Hono } from "hono";
 import type { AdminOverviewResponse } from "../../shared/api.ts";
 import { ROLES, type Role } from "../../shared/roles.ts";
@@ -29,6 +32,8 @@ const SEP = "\u001f";
 
 export const adminRoutes = new Hono<AppEnv>()
 	.use(requireRole("admin"))
+	.route("/", adminManagementRoutes)
+	.get("/dashboard", async (c) => c.json<DashboardResponse>(await dashboard(c.env.DB)))
 	.get("/overview", async (c) => {
 		const db = c.env.DB;
 		const [roleCounts, groups, courses] = await db.batch([

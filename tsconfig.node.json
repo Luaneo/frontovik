@@ -4,5 +4,12 @@
 		"lib": ["es2024"],
 		"types": ["node"]
 	},
-	"include": ["scripts", "e2e", "playwright.config.ts", "vite.config.ts", "vitest.config.ts"]
+	"include": [
+		"scripts",
+		"e2e",
+		"playwright.config.ts",
+		"vite.config.ts",
+		"vitest.config.ts",
+		".cloudflare/types"
+	]
 }

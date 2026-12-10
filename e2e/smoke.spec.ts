@@ -27,7 +27,9 @@ test("student signs in, sees only the assigned course and its outline", async ({
 	await expect(
 		page.getByRole("heading", { name: "Модуль 1. Как устроен компьютер" }),
 	).toBeVisible();
-	await expect(page.getByText("Тест: системы счисления")).toBeVisible();
+	await expect(
+		page.getByRole("listitem").filter({ hasText: "Тест: системы счисления" }),
+	).toBeVisible();
 
 	// The UI gate sends a student away from another role's cabinet.
 	await page.goto("/admin");

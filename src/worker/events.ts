@@ -19,6 +19,7 @@ export interface RecordResult {
 export async function recordEvent(
 	db: D1Database,
 	event: LearningEventInput,
+	options: { createdAt?: string } = {},
 ): Promise<RecordResult> {
 	let courseId = event.courseId ?? null;
 	let moduleId: string | null = null;
@@ -39,8 +40,8 @@ export async function recordEvent(
 	const result = await db
 		.prepare(
 			`INSERT INTO events
-				(id, type, version, actor_id, course_id, module_id, item_id, payload, idempotency_key)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				(id, type, version, actor_id, course_id, module_id, item_id, payload, idempotency_key, created_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			 ON CONFLICT (idempotency_key) DO NOTHING`,
 		)
 		.bind(
@@ -53,6 +54,7 @@ export async function recordEvent(
 			event.itemId ?? null,
 			JSON.stringify(event.payload),
 			event.idempotencyKey,
+			options.createdAt ?? new Date().toISOString(),
 		)
 		.run();
 

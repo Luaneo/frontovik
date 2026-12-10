@@ -6,10 +6,10 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** implemented
 
-- [ ] All of these endpoints are admin-only (API tests)
-- [ ] Deactivated users can't sign in, and their learning history is kept; the last admin can't be deactivated
-- [ ] CSV import shows a preview with per-row errors (missing required field, duplicate within the file, account already exists) and creates accounts only after the admin confirms
-- [ ] CSV import accepts UTF-8 files with either comma or semicolon separators (Excel in a Russian locale saves semicolons)
-- [ ] Generated passwords for imported students can be downloaded once
+- [x] All of these endpoints are admin-only (API tests)
+- [x] Deactivated users can't sign in, and their learning history is kept; the last admin can't be deactivated
+- [x] CSV import shows a preview with per-row errors (missing required field, duplicate within the file, account already exists) and creates accounts only after the admin confirms
+- [x] CSV import accepts UTF-8 files with either comma or semicolon separators (Excel in a Russian locale saves semicolons)
+- [x] Generated passwords for imported students can be downloaded once

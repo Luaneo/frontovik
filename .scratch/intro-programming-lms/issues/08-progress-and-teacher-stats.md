@@ -6,10 +6,10 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** implemented
 
-- [ ] The progress rule is defined in one place and reused by 09 and 10. Default: course % = (studied materials + passed tests) / all items; a module is complete when all its items are done.
-- [ ] The fixture-history script is deterministic and covers about 10 students, including failed and repeated attempts
-- [ ] Colour thresholds: below 50% red, 50–79% yellow, 80% and above green, with a legend
-- [ ] Per-question statistics show the % correct for each question and highlight the hardest ones
-- [ ] A student sees only their own data; a teacher sees only their own groups (API tests)
+- [x] The progress rule is defined in one place and reused by 09 and 10. Default: course % = (studied materials + passed tests) / all items; a module is complete when all its items are done.
+- [x] The fixture-history script is deterministic and covers about 10 students, including failed and repeated attempts
+- [x] Colour thresholds: below 50% red, 50–79% yellow, 80% and above green, with a legend
+- [x] Per-question statistics show the % correct for each question and highlight the hardest ones
+- [x] A student sees only their own data; a teacher sees only their own groups (API tests)

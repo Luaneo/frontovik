@@ -1,3 +1,6 @@
+import type { GroupResultsResponse } from "../../shared/analytics.ts";
+import { groupResults } from "../analytics.ts";
+import { teacherCanAccessGroup } from "../access.ts";
 import { Hono } from "hono";
 import type {
 	CourseOutlineResponse,
@@ -22,6 +25,13 @@ interface GroupCourseRow extends CourseRow {
 
 export const teacherRoutes = new Hono<AppEnv>()
 	.use(requireRole("teacher"))
+	.get("/groups/:groupId/courses/:courseId/results", async (c) => {
+		const groupId = c.req.param("groupId");
+		if (!(await teacherCanAccessGroup(c.env.DB, currentUser(c).id, groupId))) throw notFound();
+		return c.json<GroupResultsResponse>(
+			await groupResults(c.env.DB, groupId, c.req.param("courseId")),
+		);
+	})
 	.get("/overview", async (c) => {
 		const user = currentUser(c);
 		const db = c.env.DB;

@@ -6,9 +6,11 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** awaiting-human-review
 
-- [ ] 4 or more modules, each with 1 to 2 theory materials in Russian and one test
-- [ ] The tests use all four question types, at least 2 of each, with points and correct answers; text-answer questions list every accepted variant
-- [ ] At least one material includes an image
-- [ ] A short readme describes the format so 11 can import it
+- [x] 4 or more modules, each with 1 to 2 theory materials in Russian and one test
+- [x] The tests use all four question types, at least 2 of each, with points and correct answers; text-answer questions list every accepted variant
+- [x] At least one material includes an image
+- [x] A short readme describes the format so 11 can import it
+
+Package: `content/demo-course/`. Structural validation passes; human content review is pending.

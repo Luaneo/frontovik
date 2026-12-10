@@ -6,8 +6,8 @@
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** implemented
 
-- [ ] Uses the progress rule from 08; no second implementation
-- [ ] Groups can be compared on one screen
-- [ ] The dashboard is admin-only (API test)
+- [x] Uses the progress rule from 08; no second implementation
+- [x] Groups can be compared on one screen
+- [x] The dashboard is admin-only (API test)

@@ -1,3 +1,6 @@
+import type { StudentProgressResponse, GamificationResponse } from "../../shared/analytics.ts";
+import { studentProgress } from "../analytics.ts";
+import { gamification } from "../gamification.ts";
 import { Hono } from "hono";
 import type { CourseOutlineResponse, StudentCoursesResponse } from "../../shared/api.ts";
 import { studentCanAccessCourse } from "../access.ts";
@@ -8,6 +11,16 @@ import type { AppEnv } from "../types.ts";
 
 export const studentRoutes = new Hono<AppEnv>()
 	.use(requireRole("student"))
+	.get("/gamification", async (c) =>
+		c.json<GamificationResponse>(await gamification(c.env.DB, currentUser(c).id)),
+	)
+	.get("/courses/:courseId/progress", async (c) => {
+		const courseId = c.req.param("courseId");
+		if (!(await studentCanAccessCourse(c.env.DB, currentUser(c).id, courseId))) throw notFound();
+		return c.json<StudentProgressResponse>(
+			await studentProgress(c.env.DB, currentUser(c).id, courseId),
+		);
+	})
 	.get("/courses", async (c) => {
 		const user = currentUser(c);
 		const { results } = await c.env.DB.prepare(

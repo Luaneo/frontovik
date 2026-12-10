@@ -6,9 +6,9 @@
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** implemented
 
-- [ ] Default rules, kept in one config place: test passed +50, passed on the first attempt +25, module completed +30; a new level every 100 points
-- [ ] Achievements: "Первый тест", "Без ошибок", "Первый модуль", "Курс завершён". Each is granted once and records the "achievement granted" event.
-- [ ] Awards are driven by events and are idempotent: replaying the event log does not award anything twice
-- [ ] The cabinet shows points, level, progress toward the next level, and both earned and locked achievements
+- [x] Default rules, kept in one config place: test passed +50, passed on the first attempt +25, module completed +30; a new level every 100 points
+- [x] Achievements: "Первый тест", "Без ошибок", "Первый модуль", "Курс завершён". Each is granted once and records the "achievement granted" event.
+- [x] Awards are driven by events and are idempotent: replaying the event log does not award anything twice
+- [x] The cabinet shows points, level, progress toward the next level, and both earned and locked achievements

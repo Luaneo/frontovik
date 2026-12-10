@@ -99,7 +99,8 @@ e2e/                   Playwright specs
   Russian and shown to users.
 - Parse bodies with `readJson(c, zodSchema)`. It turns malformed JSON and validation failures
   into 400s.
-- Add every request/response type to `src/shared/api.ts`, and type responses with `c.json<T>()`.
+- Add request/response types to `src/shared/api.ts` or the domain contracts `src/shared/admin.ts`
+  and `src/shared/analytics.ts`, and type responses with `c.json<T>()`.
 - JSON fields are camelCase. DB columns are snake_case. Map between them in the worker.
 
 ### Database
@@ -183,3 +184,14 @@ e2e/                   Playwright specs
 
 The local DB uses a fixed id (`scripts/local-d1-id.ts`), so it is never confused with the
 remote one. Workers Logs and Traces are enabled in config.
+
+## Lane B implementation (tickets 07–10)
+
+- `src/shared/progress.ts` owns the completion rule and thresholds; analytics and awards reuse it.
+- `src/shared/gamification.ts` owns award amounts and achievement definitions. Rewards reconcile
+  on cabinet reads using unique ledger keys; achievement event recording is retry-safe.
+- `pnpm db:fixtures` runs against local SQLite only, with the dev server stopped. It calls
+  `recordEvent()` with fixed timestamps and stable idempotency keys; it never touches remote D1.
+- Analytics reads complete history through `listEvents()` (explicit `limit: -1`), not its default
+  1000-event preview. Published outline items alone count toward completion.
+- Content for ticket 02 lives in `content/demo-course/` and awaits human content review.

@@ -13,7 +13,8 @@
 		"test": "vp test run",
 		"test:watch": "vp test",
 		"test:e2e": "playwright test",
-		"typecheck": "tsr generate && cf workers types && tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.node.json"
+		"typecheck": "tsr generate && cf workers types && tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.node.json",
+		"db:fixtures": "node scripts/fixture-history.ts"
 	},
 	"dependencies": {
 		"@tanstack/react-query": "5.108.7",

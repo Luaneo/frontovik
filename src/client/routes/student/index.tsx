@@ -1,10 +1,16 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { Gamification } from "../../components/gamification.tsx";
+import { gamificationQuery } from "../../queries/analytics.ts";
 import { PageTitle } from "../../components/ui.tsx";
 import { studentCoursesQuery } from "../../queries/student.ts";
 
 export const Route = createFileRoute("/student/")({
-	loader: ({ context }) => context.queryClient.ensureQueryData(studentCoursesQuery),
+	loader: ({ context }) =>
+		Promise.all([
+			context.queryClient.ensureQueryData(studentCoursesQuery),
+			context.queryClient.ensureQueryData(gamificationQuery),
+		]),
 	component: StudentHome,
 });
 
@@ -31,6 +37,7 @@ function StudentHome() {
 					))}
 				</ul>
 			)}
+			<Gamification />
 		</>
 	);
 }

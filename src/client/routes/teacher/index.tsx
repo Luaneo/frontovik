@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { PageTitle, SectionTitle, Table } from "../../components/ui.tsx";
 import { teacherOverviewQuery } from "../../queries/teacher.ts";
 
@@ -21,7 +21,24 @@ function TeacherHome() {
 						<tr key={group.id}>
 							<td>{group.name}</td>
 							<td>{group.studentCount}</td>
-							<td>{group.courses.map((course) => course.title).join(", ") || "—"}</td>
+							<td>
+								{group.courses.length ? (
+									<ul className="grid gap-2">
+										{group.courses.map((course) => (
+											<li key={course.id}>
+												<Link
+													to="/teacher/groups/$groupId/courses/$courseId"
+													params={{ groupId: group.id, courseId: course.id }}
+												>
+													{course.title} — результаты
+												</Link>
+											</li>
+										))}
+									</ul>
+								) : (
+									"—"
+								)}
+							</td>
 						</tr>
 					))}
 				</Table>

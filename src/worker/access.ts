@@ -55,3 +55,16 @@ export async function teacherOwnsCourse(
 		.first<{ ok: number }>();
 	return row !== null;
 }
+
+export async function teacherCanAccessGroup(
+	db: D1Database,
+	teacherId: string,
+	groupId: string,
+): Promise<boolean> {
+	return (
+		(await db
+			.prepare("SELECT 1 AS ok FROM group_teachers WHERE group_id=? AND teacher_id=?")
+			.bind(groupId, teacherId)
+			.first()) !== null
+	);
+}
