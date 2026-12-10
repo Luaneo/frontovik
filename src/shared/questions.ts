@@ -10,12 +10,14 @@
  * Each registry is typed `{ [T in QuestionType]: … }`, so typecheck fails until a new type has all
  * of its parts.
  */
+import { type CodeJudgement, type CodeLanguage, type CodeTest, passedShare } from "./code.ts";
 
 export const QUESTION_TYPES = [
 	"single_choice",
 	"multiple_choice",
 	"text_answer",
 	"matching",
+	"code",
 ] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 
@@ -24,6 +26,7 @@ export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
 	multiple_choice: "Несколько правильных ответов",
 	text_answer: "Ответ текстом",
 	matching: "Сопоставление",
+	code: "Программа",
 };
 
 export interface ChoiceOption {
@@ -44,6 +47,13 @@ export interface QuestionDataMap {
 	text_answer: { acceptedAnswers: string[] };
 	/** One right item per left item; extra right items are distractors. */
 	matching: { left: ChoiceOption[]; right: ChoiceOption[]; correctPairs: MatchingPair[] };
+	/** A program checked on tests (#13); hidden tests never leave the server. */
+	code: {
+		languages: CodeLanguage[];
+		timeLimitMs: number;
+		memoryLimitMb: number;
+		tests: CodeTest[];
+	};
 }
 
 /** What a student sees while answering. */
@@ -53,6 +63,13 @@ export interface QuestionViewMap {
 	text_answer: Record<string, never>;
 	/** `right` is in the attempt's own shuffled order. */
 	matching: { left: ChoiceOption[]; right: ChoiceOption[] };
+	code: {
+		languages: CodeLanguage[];
+		timeLimitMs: number;
+		memoryLimitMb: number;
+		samples: { id: string; input: string; output: string }[];
+		hiddenTests: number;
+	};
 }
 
 /** A student's answer per type. An unanswered question is simply missing from the answers. */
@@ -64,6 +81,8 @@ export interface AnswerMap {
 	text_answer: string;
 	/** Right item id by left item id; unanswered rows are missing. */
 	matching: Record<string, string>;
+	/** The program; `judgement` is added by the server when it grades the attempt. */
+	code: { language: CodeLanguage; source: string; judgement?: CodeJudgement };
 }
 
 export type Answer = AnswerMap[QuestionType];
@@ -92,6 +111,11 @@ export interface QuestionKind<T extends QuestionType> {
 	isAnswered(answer: AnswerMap[T] | undefined): boolean;
 	/** The share of the question's points the answer earns, from 0 to 1. */
 	score(data: QuestionDataMap[T], answer: AnswerMap[T] | undefined): number;
+	/**
+	 * Optional: what the detailed review may show of the data (all of it by default). Programming
+	 * questions keep their hidden tests hidden.
+	 */
+	forReview?(data: QuestionDataMap[T]): QuestionDataMap[T];
 }
 
 /**
@@ -167,6 +191,21 @@ export const QUESTION_KINDS: { [T in QuestionType]: QuestionKind<T> } = {
 			return right.length / data.left.length;
 		},
 	},
+	code: {
+		toView: ({ languages, timeLimitMs, memoryLimitMb, tests }) => ({
+			languages,
+			timeLimitMs,
+			memoryLimitMb,
+			samples: tests
+				.filter((t) => t.sample)
+				.map(({ id, input, output }) => ({ id, input, output })),
+			hiddenTests: tests.filter((t) => !t.sample).length,
+		}),
+		isAnswered: (answer) => (answer?.source ?? "").trim() !== "",
+		// Partial credit: the share of tests passed. The server judged them at submit.
+		score: (data, answer) => passedShare(data.tests, answer?.judgement),
+		forReview: (data) => ({ ...data, tests: data.tests.filter((t) => t.sample) }),
+	},
 };
 
 /** The registry entry for a question's type. (One cast, because TS can't correlate the union.) */
@@ -188,6 +227,12 @@ export function prepareForAttempt<Q extends QuestionContent>(
 ): Q {
 	const kind = kindOf(question.type);
 	return kind.forAttempt ? { ...question, data: kind.forAttempt(question.data, random) } : question;
+}
+
+/** The question's data as the detailed review shows it (see QuestionKind.forReview). */
+export function reviewData<Q extends QuestionContent>(question: Q): Q["data"] {
+	const kind = kindOf(question.type);
+	return kind.forReview ? kind.forReview(question.data) : question.data;
 }
 
 export function isAnswered(type: QuestionType, answer: Answer | undefined): boolean {

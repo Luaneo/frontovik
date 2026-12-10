@@ -45,12 +45,16 @@ pnpm typecheck    # regenerates the route tree and binding types, then type-chec
 pnpm check        # format + lint (Vite+); `pnpm format` fixes formatting
 pnpm build        # production build into .cloudflare/output
 pnpm ship         # manual deploy: migrate + seed production, then `cf deploy` (CI does this on main)
+pnpm judge:dev    # Docker: build the code runner's image and run it on http://localhost:8090 (#13)
+pnpm judge:selftest  # Docker: the runner's own checks (languages, verdicts, isolation)
 ```
 
 Before you say a ticket is done, run: `pnpm typecheck && pnpm check && pnpm test && pnpm test:e2e`.
 
 Machine constraint: the dev laptops have 8 GB of RAM. Run at most one dev server at a time,
-prefer `pnpm test` over watch mode, and don't install extra browsers or heavy tooling.
+prefer `pnpm test` over watch mode, and don't install extra browsers or heavy tooling. The code
+runner's image is 1.6 GB and Docker takes memory while it is up: stop it when you are done.
+Tests don't need it.
 
 Demo accounts (local and on the public deploy): `admin/admin123`, `teacher/teacher123`, `student1/student123`,
 `student2/student123`.
@@ -58,7 +62,10 @@ Demo accounts (local and on the public deploy): `admin/admin123`, `teacher/teach
 ## Layout
 
 ```
-cloudflare.config.ts   Worker name, D1 + KV bindings, assets routing, observability
+cloudflare.config.ts   Worker name, D1 + KV bindings, assets routing, observability, and the
+                       code runner's settings (JUDGE_*) and optional container
+judge/                 The code runner for programming questions (#13): a Docker image with the
+                       compilers and an HTTP service; plain Node, no dependencies (judge/README.md)
 migrations/            D1 SQL migrations: NNNN_description.sql, append-only
 content/               Course packages, format v1 (content/demo-course/README.md)
   intro-programming/   The real course: course.json + materials/*.md, imported once per database
@@ -68,6 +75,8 @@ scripts/               Node scripts (DB setup, local and production); run with p
 src/shared/            Types and constants used by both client and worker (no runtime deps)
   api.ts               Request/response types for every endpoint
   events.ts            Learning-event contract (lane interface)
+  code.ts              Programming questions: languages, limits, verdicts, the runner's protocol,
+                       judge() (runner output → verdicts), trial-run types
   materials.ts         Authoring + material reading contracts, scroll threshold, file limits
   questions.ts         Question-type contract: data/view/answer shapes, toView(), gradeAttempt()
   tests.ts             Question bank, test builder and attempt contracts, default pass mark
@@ -81,7 +90,10 @@ src/worker/            The API Worker
   questions.ts         zod schemas per question type (teacher data, student answer);
                        questionPrompts(): Lane A's lookup of bank prompts for statistics
   tests.ts             Stored questions and test settings: parseQuestion(), SETTINGS_COLUMNS,
-                       toSettings(), assertTestHasQuestions()
+                       toSettings(), assertTestPublishable()
+  judge.ts             The ONLY code that talks to the code runner: runCode(), judgeConfigured(),
+                       withRunLock(); judge-fake.ts stands in for it in tests, judge-container.ts
+                       is the Durable Object in front of the Cloudflare Container
   authoring.ts         ownedCourse/ownedModule/ownedItem (404 unless the teacher owns it),
                        insertDraftItem(); shared by the teacher's editing routers
   routes/files.ts      GET /api/files/:id — attachment downloads, access checked per file
@@ -134,7 +146,9 @@ docs/demo-script.md    The defence walkthrough, step by step per role (mirrors s
 - Status codes: 401 means not signed in; 403 means wrong role, or an action forbidden for this
   user; 404 means the resource doesn't exist **or** the user may not see it (don't reveal
   existence). 400 means invalid input. 409 (`conflict()`) means the action clashes with
-  existing data, e.g. deleting a material students already studied.
+  existing data, e.g. deleting a material students already studied. 429 (`too_many_requests`)
+  means the user already has a trial run of a program going; 503 (`unavailable`) means the code
+  runner is down or not configured.
 - Error body shape is always `{ "error": { "code", "message" } }` (`ApiErrorBody`). Throw
   `HttpError` or the helpers in `http.ts`; never build error responses by hand. Messages are in
   Russian and shown to users.
@@ -222,12 +236,53 @@ docs/demo-script.md    The defence walkthrough, step by step per role (mirrors s
   the snapshot: matching shuffles its right column there, so the order survives a reload, and
   renames the right items `m1…mN` by shown position. The student's view carries item ids, and
   authored ids often mirror the left column (`l1 → r1`), which would give the pairs away.
+- Programming questions (#13, type `code`): see the next section.
 - A new question type implements the contract in four places, and typecheck fails until all
   exist: `src/shared/questions.ts` (`QuestionDataMap`, `QuestionViewMap`, `AnswerMap`,
   `QUESTION_KINDS` with `toView`/`isAnswered`/`score`), `src/worker/questions.ts`
   (`QUESTION_SCHEMAS` and the `questionInput` union), `src/client/questions/registry.tsx`
   (`QUESTION_UI`), plus a label in `QUESTION_TYPE_LABELS`. Grading is pure and lives in shared,
   so the landing demo (#12) reuses it.
+
+### Programming questions (ticket #13)
+
+- A `code` question holds the allowed languages, a time and a memory limit per test, and tests
+  (`input` → `output`; `sample` ones are shown to the student, the rest are hidden). Partial
+  credit = points × passed tests / all tests. Outputs match when they are equal after
+  `normalizeOutput()` (line endings, trailing spaces per line, trailing empty lines).
+- The code runs in the runner (`judge/`), never in the Worker. The runner gets the source and
+  the inputs only; the Worker compares outputs (`judge()` in `src/shared/code.ts`), so expected
+  outputs never reach the machine that runs student code. Hidden tests' inputs and outputs never
+  reach the browser either: the view carries the samples and a count, and the detailed review
+  goes through `reviewData()`, which keeps the samples only (`forReview` in `QUESTION_KINDS`).
+- Grading stays pure: at submit the server runs each program on all tests and stores the
+  `judgement` inside the answer, then `score()` reads it. The answer schema is strict, so a
+  client can't send its own `judgement`. A runner failure at submit is a 503 and the attempt
+  stays open, except within `SUBMIT_GRACE_SECONDS` of the attempt's end or after it: then the
+  submit is accepted with the programs unjudged (0 points), so the other answers aren't lost.
+  One job's tests share 60 s in the runner; tests it didn't get to are `time_limit`.
+- `POST /api/student/attempts/:id/run` runs a program on the samples of one question in an open
+  attempt: no points, no attempt used, nothing stored. `POST
+  /api/teacher/courses/:id/code-check` runs a reference solution on all tests of a question
+  being edited. Both hold a per-user lock (`judge_locks`, expires on its own): a second run
+  meanwhile is a 429.
+- `src/worker/judge.ts` is the only code that talks to the runner, and picks it from the
+  bindings: `JUDGE_MODE=fake` (tests and e2e: `judge-fake.ts`, where a marker in the source
+  such as `#sum` or `#compile-error` picks the behaviour), else `JUDGE_URL` (+ `JUDGE_TOKEN`;
+  dev defaults to `http://localhost:8090`, i.e. `pnpm judge:dev`), else the `JudgeContainer`
+  Durable Object when `JUDGE_CONTAINER=1`. With none, `judgeConfigured()` is false: runs answer
+  503, and a test with a `code` question can't be published (`assertTestPublishable`), because
+  students couldn't submit it. The bindings are build-time values read from the environment in
+  `cloudflare.config.ts`; don't test for the container through `ctx.exports` (the class is
+  exported in every build).
+- The runner image: one job at a time; the compiler and the program run as two unprivileged
+  users under `prlimit`, with `no_new_privs`, and with no network (own `nft` rule, or it
+  refuses to start). `selftest.mjs` checks all of it and runs in CI (`judge.yml`) when `judge/`
+  changes. A new language: `judge/languages.mjs`, the Dockerfile, `CODE_LANGUAGES` + its label,
+  and a line in the self-test.
+- Production has no runner yet (the Cloudflare Container needs Workers Paid, and that path is
+  untested), so the real course package has no `code` questions. Add them by migration once a
+  runner is connected.
 
 ### Auth
 
@@ -322,6 +377,9 @@ INSERT OR IGNORE, so existing rows are kept, and import course packages not yet 
   production id. The production KV namespace for files (`intro-programming-files`) is pinned in
   `cloudflare.config.ts`; dev and tests use a local simulated one. The local D1 id is never
   confused with the remote database.
+- The code runner is chosen at build time from `JUDGE_URL` + `JUDGE_TOKEN` (a self-hosted
+  runner) or `JUDGE_CONTAINER=1` (Cloudflare Container); the `deploy` job reads them from the
+  repo variables and secrets of the same names. All are unset today. See `judge/README.md`.
 - CI signs in with the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The
   token uses the "Edit Cloudflare Workers" template plus D1 Edit, has no IP filter, and expires
   in December 2027.

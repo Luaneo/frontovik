@@ -8,6 +8,7 @@ import {
 	type QuestionContent,
 	type QuestionDataMap,
 	QUESTION_KINDS,
+	reviewData,
 	shuffled,
 	toView,
 } from "../src/shared/questions.ts";
@@ -220,11 +221,36 @@ describe("attempt grading", () => {
 			type: "matching",
 			view: { left: MATCHING.left, right: MATCHING.right },
 		});
+		// A program's hidden tests stay on the server: the view has the examples and a count.
+		const program: QuestionContent = {
+			type: "code",
+			data: {
+				languages: ["python"],
+				timeLimitMs: 1000,
+				memoryLimitMb: 256,
+				tests: [
+					{ id: "t1", input: "2 3", output: "5", sample: true },
+					{ id: "t2", input: "секрет", output: "тайна", sample: false },
+				],
+			},
+		};
+		expect(toView(program)).toEqual({
+			type: "code",
+			view: {
+				languages: ["python"],
+				timeLimitMs: 1000,
+				memoryLimitMb: 256,
+				samples: [{ id: "t1", input: "2 3", output: "5" }],
+				hiddenTests: 1,
+			},
+		});
+		expect(JSON.stringify(reviewData(program))).not.toMatch(/секрет|тайна/);
 		expect(Object.keys(QUESTION_KINDS)).toEqual([
 			"single_choice",
 			"multiple_choice",
 			"text_answer",
 			"matching",
+			"code",
 		]);
 	});
 });
