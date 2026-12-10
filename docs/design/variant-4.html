@@ -1,0 +1,1783 @@
+<!doctype html>
+<html lang="ru">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Frontovik. Пробный тест по курсу «Введение в программирование»</title>
+		<meta
+			name="description"
+			content="Четыре вопроса, по одному каждого типа из курса «Введение в программирование». Ответь, получи баллы и достижения, как в самом курсе."
+		/>
+		<link rel="icon" href="../favicon.jpg" />
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link
+			href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@600;700;800&display=swap"
+			rel="stylesheet"
+		/>
+		<style>
+			:root {
+				--sage: #e4ebd0;
+				--sage-deep: #cdd8b1;
+				--ink: #1c2412;
+				--ink-soft: #46503a;
+				--cream: #fff6dc;
+				--paper: #fffdf3;
+				--olive: #7a9a3a;
+				--olive-tint: #d6e4b3;
+				--amber: #ffb703;
+				--red: #e5532d;
+				--red-tint: #fad3c4;
+
+				--line: 3px;
+				--r-s: 10px;
+				--r-m: 14px;
+				--r-l: 18px;
+				--lift: 4px 4px 0 var(--ink);
+				--lift-l: 6px 6px 0 var(--ink);
+
+				--display: "Unbounded", "Arial Black", system-ui, sans-serif;
+				--body: "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+				color-scheme: light;
+			}
+
+			*,
+			*::before,
+			*::after {
+				box-sizing: border-box;
+			}
+			[hidden] {
+				display: none !important;
+			}
+
+			html {
+				-webkit-text-size-adjust: 100%;
+			}
+			body {
+				margin: 0;
+				background: var(--sage);
+				color: var(--ink);
+				font: 400 1.0625rem/1.55 var(--body);
+			}
+			h1,
+			h2,
+			h3,
+			p,
+			ul,
+			ol,
+			dl,
+			dd,
+			fieldset,
+			legend {
+				margin: 0;
+				padding: 0;
+			}
+			ul,
+			ol {
+				list-style: none;
+			}
+			fieldset {
+				border: 0;
+				min-width: 0;
+			}
+			a {
+				color: inherit;
+			}
+
+			:focus-visible {
+				outline: var(--line) solid var(--ink);
+				outline-offset: 3px;
+			}
+			[tabindex="-1"]:focus {
+				outline: none;
+			}
+
+			.sr {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				margin: -1px;
+				padding: 0;
+				overflow: hidden;
+				clip-path: inset(50%);
+				white-space: nowrap;
+				border: 0;
+			}
+			.skip {
+				position: absolute;
+				left: 1rem;
+				top: -4rem;
+				z-index: 10;
+				padding: 0.625rem 1rem;
+				background: var(--ink);
+				color: var(--cream);
+				border-radius: var(--r-s);
+				font-weight: 600;
+			}
+			.skip:focus {
+				top: 1rem;
+			}
+
+			.wrap {
+				width: min(100% - 2rem, 73.75rem);
+				margin-inline: auto;
+			}
+
+			/* Buttons: stickers that press down */
+			.btn {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				min-height: 3rem;
+				padding: 0.625rem 1.25rem;
+				border: var(--line) solid var(--ink);
+				border-radius: var(--r-m);
+				background: var(--paper);
+				color: var(--ink);
+				font: 600 1rem/1.2 var(--body);
+				text-decoration: none;
+				text-align: center;
+				box-shadow: var(--lift);
+				cursor: pointer;
+				transition:
+					transform 0.08s ease-out,
+					box-shadow 0.08s ease-out;
+			}
+			.btn:hover {
+				transform: translate(-1px, -1px);
+				box-shadow: 5px 5px 0 var(--ink);
+			}
+			.btn:active {
+				transform: translate(4px, 4px);
+				box-shadow: 0 0 0 var(--ink);
+			}
+			.btn:disabled {
+				opacity: 0.4;
+				cursor: not-allowed;
+				transform: none;
+				box-shadow: none;
+			}
+			.btn--primary {
+				background: var(--olive);
+			}
+			.btn--small {
+				min-height: 2.5rem;
+				padding: 0.375rem 1rem;
+				font-size: 0.9375rem;
+				box-shadow: 3px 3px 0 var(--ink);
+			}
+			.btn--small:hover {
+				box-shadow: 4px 4px 0 var(--ink);
+			}
+			.btn--small:active {
+				transform: translate(3px, 3px);
+				box-shadow: 0 0 0 var(--ink);
+			}
+
+			/* Top bar */
+			.top {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 1rem;
+				padding-block: 1.125rem;
+			}
+			.brand {
+				font: 800 1.1875rem/1 var(--display);
+				letter-spacing: -0.01em;
+				text-decoration: none;
+			}
+
+			/* Hero */
+			.hero {
+				display: grid;
+				gap: 1.75rem;
+				grid-template-areas: "intro" "test" "hud";
+				padding-block: 1.25rem 3.5rem;
+			}
+			.hero__intro {
+				grid-area: intro;
+			}
+			.hero__test {
+				grid-area: test;
+				min-width: 0;
+				scroll-margin-top: 1rem;
+			}
+			.hud {
+				grid-area: hud;
+			}
+
+			h1 {
+				font: 800 clamp(1.875rem, 8.4vw, 3.5rem)/1.08 var(--display);
+				letter-spacing: -0.02em;
+				text-wrap: balance;
+			}
+			.lead {
+				margin-top: 1rem;
+				max-width: 34rem;
+			}
+
+			/* Test card */
+			.card {
+				background: var(--cream);
+				border: var(--line) solid var(--ink);
+				border-radius: var(--r-l);
+				box-shadow: var(--lift-l);
+				overflow: hidden;
+			}
+			.card__head {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: baseline;
+				justify-content: space-between;
+				gap: 0.125rem 1rem;
+				margin: 0.5rem 0.5rem 0;
+				padding: 0.625rem 0.75rem;
+				border-radius: var(--r-s);
+				background: var(--ink);
+				color: var(--cream);
+			}
+			.card__count {
+				font: 700 0.9375rem/1.3 var(--display);
+			}
+			.card__head h2 {
+				font: 700 1.0625rem/1.3 var(--display);
+				letter-spacing: 0;
+			}
+			.card__type {
+				font: 500 0.9375rem/1.3 var(--body);
+				color: #e9e2c6;
+			}
+			.card__body {
+				padding: 1rem 1.125rem 1.125rem;
+			}
+
+			.quiz__body {
+				display: flex;
+				flex-direction: column;
+				min-height: 23.5rem;
+			}
+
+			.steps {
+				display: flex;
+				align-items: center;
+				margin-bottom: 1.25rem;
+			}
+			.steps li {
+				display: flex;
+				align-items: center;
+			}
+			.steps li + li::before {
+				content: "";
+				width: 1rem;
+				height: var(--line);
+				background: var(--ink);
+			}
+			.step {
+				width: 2.375rem;
+				height: 2.375rem;
+				padding: 0;
+				border: var(--line) solid var(--ink);
+				border-radius: 50%;
+				background: var(--paper);
+				color: var(--ink);
+				font: 700 0.8125rem/1 var(--display);
+				cursor: pointer;
+				transition: background-color 0.15s;
+			}
+			.step.is-answered {
+				background: var(--amber);
+			}
+			.step[aria-current="step"] {
+				background: var(--ink);
+				color: var(--cream);
+			}
+			.step.is-answered[aria-current="step"] {
+				color: var(--amber);
+			}
+
+			.q__text {
+				display: block;
+				width: 100%;
+				font: 600 1.1875rem/1.3 var(--display);
+				letter-spacing: -0.01em;
+			}
+			.q__text sub,
+			.review__q sub {
+				font-size: 0.62em;
+				line-height: 0;
+			}
+			.q__num {
+				font-family: var(--body);
+				font-size: 1.14em;
+				letter-spacing: 0;
+				white-space: nowrap;
+			}
+			.q__hint {
+				margin-top: 0.5rem;
+				color: var(--ink-soft);
+				font-size: 1rem;
+			}
+
+			.opts {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				gap: 0.875rem;
+				margin-top: 1.25rem;
+				padding: 0 4px 4px 0;
+			}
+			.opt {
+				position: relative;
+				display: block;
+			}
+			.opt input {
+				position: absolute;
+				inset: 0;
+				z-index: 1;
+				width: 100%;
+				height: 100%;
+				margin: 0;
+				opacity: 0;
+				cursor: pointer;
+			}
+			.opt__face {
+				display: flex;
+				align-items: center;
+				gap: 0.75rem;
+				min-height: 4rem;
+				padding: 0.75rem 0.875rem;
+				border: var(--line) solid var(--ink);
+				border-radius: var(--r-m);
+				background: var(--paper);
+				box-shadow: var(--lift);
+				font: 700 1.0625rem/1.2 var(--display);
+				transition:
+					transform 0.08s ease-out,
+					box-shadow 0.08s ease-out,
+					background-color 0.08s,
+					color 0.08s;
+			}
+			.opt__face::before {
+				content: "";
+				flex: none;
+				width: 1.375rem;
+				height: 1.375rem;
+				border: var(--line) solid var(--ink);
+				border-radius: 50%;
+				background: var(--cream);
+			}
+			.opt--check .opt__face::before {
+				border-radius: 6px;
+			}
+			.opt--check .opt__face {
+				font: 600 1.1875rem/1.2 var(--body);
+			}
+			.opt input:hover + .opt__face {
+				transform: translate(-1px, -1px);
+				box-shadow: 5px 5px 0 var(--ink);
+			}
+			.opt input:focus-visible + .opt__face {
+				outline: var(--line) solid var(--ink);
+				outline-offset: 3px;
+			}
+			.opt input:checked + .opt__face {
+				background: var(--ink);
+				color: var(--cream);
+				transform: translate(4px, 4px);
+				box-shadow: 0 0 0 var(--ink);
+			}
+			.opt input:checked + .opt__face::before {
+				border-color: var(--cream);
+				background: var(--cream);
+				box-shadow: inset 0 0 0 3px var(--ink);
+			}
+			.opt--check input:checked + .opt__face::before {
+				box-shadow: none;
+				background: var(--cream)
+					url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='%231C2412' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+					center / 14px no-repeat;
+			}
+
+			.field {
+				display: block;
+				margin-top: 1.5rem;
+				font-weight: 600;
+			}
+			.input {
+				display: block;
+				width: 11rem;
+				max-width: 100%;
+				margin-top: 0.5rem;
+				padding: 0.75rem 1rem;
+				border: var(--line) solid var(--ink);
+				border-radius: var(--r-m);
+				background: var(--paper);
+				color: var(--ink);
+				box-shadow: inset 4px 4px 0 var(--sage-deep);
+				font: 700 1.75rem/1.1 var(--display);
+			}
+
+			.match {
+				display: grid;
+				gap: 1rem;
+				margin-top: 1.25rem;
+				padding: 0 4px 4px 0;
+			}
+			.match__row label {
+				display: block;
+				margin-bottom: 0.375rem;
+				font: 600 0.9375rem/1.3 var(--display);
+			}
+			.select {
+				-webkit-appearance: none;
+				appearance: none;
+				display: block;
+				width: 100%;
+				min-height: 3rem;
+				padding: 0.625rem 2.125rem 0.625rem 0.625rem;
+				border: var(--line) solid var(--ink);
+				border-radius: var(--r-m);
+				background: var(--paper)
+					url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%231C2412' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+					right 0.625rem center / 16px no-repeat;
+				color: var(--ink);
+				box-shadow: var(--lift);
+				font: 500 1rem/1.3 var(--body);
+				letter-spacing: -0.01em;
+				cursor: pointer;
+				text-overflow: ellipsis;
+				transition:
+					transform 0.08s ease-out,
+					box-shadow 0.08s ease-out;
+			}
+			.select option {
+				background: var(--paper);
+				color: var(--ink);
+			}
+			.select.is-set {
+				background-color: var(--ink);
+				color: var(--cream);
+				background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' fill='none' stroke='%23FFF6DC' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+				transform: translate(4px, 4px);
+				box-shadow: 0 0 0 var(--ink);
+			}
+
+			.quiz__foot {
+				margin-top: auto;
+				padding-top: 1.5rem;
+			}
+			.quiz__gap {
+				margin-bottom: 0.75rem;
+				color: var(--ink-soft);
+				font-size: 0.9375rem;
+			}
+			.quiz__nav {
+				display: flex;
+				justify-content: space-between;
+				gap: 0.75rem;
+				padding: 0 4px 4px 0;
+			}
+			.quiz__nav .btn {
+				padding-inline: 1rem;
+			}
+			#prev {
+				flex: none;
+			}
+
+			.autosave,
+			.noscript {
+				margin-top: 1.125rem;
+				color: var(--ink-soft);
+				font-size: 0.9375rem;
+			}
+
+			/* Result */
+			.score {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: flex-start;
+				gap: 1rem 2.5rem;
+			}
+			.score__label {
+				display: block;
+				margin-bottom: 0.25rem;
+				font-size: 0.9375rem;
+				color: var(--ink-soft);
+			}
+			.score__grade strong {
+				display: block;
+				font: 800 2.5rem/2.875rem var(--display);
+				letter-spacing: -0.02em;
+			}
+			.sticker {
+				display: inline-block;
+				padding: 0.25rem 0.75rem 0.3125rem;
+				border: var(--line) solid var(--ink);
+				border-radius: var(--r-s);
+				background: var(--amber);
+				box-shadow: var(--lift);
+				font: 800 1.75rem/1.1 var(--display);
+				transform: rotate(-3deg);
+			}
+			.result__note {
+				margin-top: 1.125rem;
+				font-size: 1rem;
+			}
+
+			.won {
+				display: grid;
+				gap: 0.625rem;
+				margin-top: 1.125rem;
+			}
+			.won li {
+				display: flex;
+				align-items: center;
+				gap: 0.75rem;
+				font-weight: 600;
+			}
+			.won .badge {
+				width: 2.5rem;
+				height: 2.5rem;
+			}
+
+			.result h3 {
+				margin-top: 1.5rem;
+				font: 700 1rem/1.3 var(--display);
+			}
+			.review {
+				display: grid;
+				gap: 0.5rem;
+				margin-top: 0.75rem;
+			}
+			.review__row {
+				display: grid;
+				grid-template-columns: auto minmax(0, 1fr);
+				gap: 0.75rem;
+				padding: 0.75rem 0.875rem;
+				border-radius: var(--r-s);
+				background: var(--olive-tint);
+				font-size: 0.9375rem;
+				line-height: 1.45;
+			}
+			.review__row.is-bad {
+				background: var(--red-tint);
+			}
+			.mark {
+				width: 1.625rem;
+				height: 1.625rem;
+				margin-top: 0.0625rem;
+				border: 2.5px solid var(--ink);
+				border-radius: 50%;
+				background: var(--olive);
+			}
+			.mark svg {
+				display: block;
+				width: 100%;
+				height: 100%;
+			}
+			.is-bad .mark {
+				background: var(--red);
+			}
+			.review__q {
+				font-weight: 600;
+			}
+			.review__a {
+				margin-top: 0.125rem;
+			}
+			.review__a span {
+				color: var(--ink-soft);
+			}
+
+			.result__actions {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.75rem;
+				margin-top: 1.5rem;
+				padding: 0 4px 4px 0;
+			}
+			.result__reg {
+				margin-top: 0.875rem;
+				color: var(--ink-soft);
+				font-size: 0.9375rem;
+			}
+
+			/* HUD */
+			.hud__top {
+				display: flex;
+				align-items: center;
+				gap: 1rem;
+			}
+			.avatar {
+				flex: none;
+				width: 4.5rem;
+				height: 4.5rem;
+				border: var(--line) solid var(--ink);
+				border-radius: 50%;
+				background: #000 url("../favicon.jpg") 42% 3% / 215% auto no-repeat;
+				box-shadow: var(--lift);
+			}
+			.hud__lvl {
+				font: 700 1.375rem/1.2 var(--display);
+				letter-spacing: -0.01em;
+			}
+			.hud__pts {
+				margin-top: 0.125rem;
+				font-size: 1rem;
+			}
+			.bar {
+				height: 1.5rem;
+				margin-top: 1rem;
+				border: var(--line) solid var(--ink);
+				border-radius: 999px;
+				background: var(--paper);
+				overflow: hidden;
+			}
+			.bar__fill {
+				display: block;
+				width: 0;
+				height: 100%;
+				background: var(--amber);
+				transition: width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+			}
+			.bar__fill.is-part {
+				border-right: var(--line) solid var(--ink);
+			}
+
+			.ach {
+				display: grid;
+				gap: 1rem 1.5rem;
+				margin-top: 1.75rem;
+				grid-template-columns: repeat(auto-fit, minmax(14.5rem, 1fr));
+			}
+			.ach__item {
+				display: flex;
+				align-items: center;
+				gap: 0.875rem;
+			}
+			.ach__name {
+				font: 600 0.9375rem/1.3 var(--display);
+			}
+			.ach__hint {
+				margin-top: 0.125rem;
+				color: var(--ink-soft);
+				font-size: 0.9375rem;
+				line-height: 1.35;
+			}
+
+			.badge {
+				flex: none;
+				width: 3.25rem;
+				height: 3.25rem;
+				overflow: visible;
+			}
+			.badge__shape {
+				fill: var(--cream);
+				stroke: var(--ink);
+				stroke-width: 3;
+				stroke-linejoin: round;
+				stroke-dasharray: 5 5;
+				transition: fill 0.2s;
+			}
+			.badge__icon {
+				opacity: 0.38;
+			}
+			.badge.is-on {
+				filter: drop-shadow(3px 3px 0 var(--ink));
+			}
+			.badge.is-on .badge__shape {
+				fill: var(--amber);
+				stroke-dasharray: none;
+			}
+			.badge.is-on .badge__icon {
+				opacity: 1;
+			}
+			.badge.is-pop {
+				animation: pop 0.5s cubic-bezier(0.3, 1.7, 0.5, 1) both;
+			}
+			.hud__lvl.is-pop {
+				animation: pop 0.5s cubic-bezier(0.3, 1.7, 0.5, 1) 0.45s both;
+				transform-origin: left center;
+			}
+			@keyframes pop {
+				0% {
+					transform: scale(0.6);
+				}
+				100% {
+					transform: scale(1);
+				}
+			}
+
+			/* Sections under the hero */
+			.info {
+				display: grid;
+				gap: 1.25rem;
+				padding-block: 2rem 2.75rem;
+				border-top: var(--line) solid var(--ink);
+			}
+			h2 {
+				font: 700 1.5rem/1.2 var(--display);
+				letter-spacing: -0.01em;
+				text-wrap: balance;
+			}
+			.info__body > * + * {
+				margin-top: 1.25rem;
+			}
+			.info__body p {
+				max-width: 40rem;
+			}
+
+			.topics {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.875rem 0.75rem;
+				padding-right: 4px;
+			}
+			.topics li {
+				padding: 0.5rem 0.875rem;
+				border: var(--line) solid var(--ink);
+				border-radius: var(--r-s);
+				background: var(--cream);
+				box-shadow: 3px 3px 0 var(--ink);
+				font: 600 0.875rem/1.3 var(--display);
+			}
+			.topics li:nth-child(odd) {
+				transform: rotate(-1.2deg);
+			}
+			.topics li:nth-child(even) {
+				transform: rotate(1deg);
+			}
+			.topics li:nth-child(3) {
+				transform: rotate(0.4deg);
+			}
+
+			.facts {
+				display: grid;
+				gap: 1.5rem 3rem;
+				grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+			}
+			.facts dt,
+			.roles h3 {
+				font: 600 1rem/1.3 var(--display);
+			}
+			.facts dd {
+				margin-top: 0.375rem;
+			}
+
+			.roles {
+				display: grid;
+				gap: 2rem 3rem;
+				grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+			}
+			.roles ul {
+				display: grid;
+				gap: 0.625rem;
+				margin-top: 0.75rem;
+			}
+			.roles li {
+				position: relative;
+				padding-left: 1.5rem;
+			}
+			.roles li::before {
+				content: "";
+				position: absolute;
+				left: 0;
+				top: 0.5em;
+				width: 0.625rem;
+				height: 0.625rem;
+				border: 2px solid var(--ink);
+				border-radius: 3px;
+				background: var(--olive);
+			}
+
+			.later {
+				padding: 1rem 1.125rem;
+				border: var(--line) dashed var(--ink);
+				border-radius: var(--r-m);
+			}
+
+			.enter {
+				margin-bottom: 3rem;
+				padding: 2rem 1.25rem;
+				border-radius: var(--r-l);
+				background: var(--ink);
+				color: var(--cream);
+			}
+			.enter p {
+				margin-top: 0.75rem;
+				max-width: 34rem;
+				color: #e9e2c6;
+			}
+			.enter .btn {
+				margin-top: 1.5rem;
+			}
+			.btn--onink {
+				border-color: var(--cream);
+				box-shadow: 4px 4px 0 var(--cream);
+			}
+			.btn--onink:hover {
+				box-shadow: 5px 5px 0 var(--cream);
+			}
+			.btn--onink:active {
+				box-shadow: 0 0 0 var(--cream);
+			}
+			.btn--onink:focus-visible {
+				outline-color: var(--cream);
+			}
+
+			.foot {
+				padding-block: 2rem 6rem;
+				border-top: var(--line) solid var(--ink);
+				font-size: 0.9375rem;
+			}
+			.foot__team {
+				display: grid;
+				gap: 0.875rem 2.5rem;
+				margin-top: 1.25rem;
+				grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+			}
+			.foot__team b {
+				display: block;
+				font-weight: 600;
+			}
+			.foot__team span {
+				color: var(--ink-soft);
+			}
+
+			/* Narrow phones */
+			@media (max-width: 23.99rem) {
+				.wrap {
+					width: min(100% - 1.5rem, 73.75rem);
+				}
+				.card__body {
+					padding-inline: 1rem;
+				}
+				.select {
+					padding-right: 1.875rem;
+					background-position: right 0.5rem center;
+				}
+				.quiz__nav {
+					gap: 0.5rem;
+				}
+				.quiz__nav .btn {
+					padding-inline: 0.75rem;
+					font-size: 0.9375rem;
+				}
+			}
+
+			/* Wider screens */
+			@media (min-width: 30rem) {
+				.lead {
+					margin-top: 1.125rem;
+					font-size: 1.1875rem;
+					line-height: 1.5;
+				}
+				.quiz__body {
+					min-height: 27rem;
+				}
+				.card__body {
+					padding: 1.25rem 1.5rem 1.5rem;
+				}
+				.card__head {
+					margin: 0.625rem 0.625rem 0;
+					padding-inline: 0.875rem;
+				}
+				.q__text {
+					font-size: 1.375rem;
+				}
+				.opt__face {
+					font-size: 1.1875rem;
+					padding-inline: 1rem;
+				}
+				.opt--check .opt__face {
+					font-size: 1.3125rem;
+				}
+				.select {
+					padding: 0.625rem 2.5rem 0.625rem 0.875rem;
+					background-position: right 0.875rem center;
+				}
+				.quiz__nav .btn {
+					padding-inline: 1.25rem;
+				}
+			}
+			@media (min-width: 48rem) {
+				.wrap {
+					width: min(100% - 4rem, 73.75rem);
+				}
+				.info {
+					grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+					column-gap: 4rem;
+					padding-block: 2.5rem 3.5rem;
+				}
+				h2 {
+					font-size: 1.625rem;
+				}
+				.enter {
+					padding: 3rem;
+				}
+			}
+			@media (min-width: 64rem) {
+				.hero {
+					grid-template-columns: minmax(0, 1fr) minmax(0, 33.75rem);
+					grid-template-areas: "intro test" "hud test";
+					grid-template-rows: auto 1fr;
+					gap: 2.5rem 4rem;
+					align-items: start;
+					padding-block: 2.5rem 5rem;
+				}
+				h1 {
+					font-size: clamp(2.25rem, 3.6vw, 3.5rem);
+				}
+				.hud {
+					position: sticky;
+					top: 1.5rem;
+				}
+				.card__body {
+					padding: 1.25rem 1.75rem 1.75rem;
+				}
+				.card__head {
+					margin: 0.75rem 0.75rem 0;
+					padding-inline: 1rem;
+				}
+			}
+
+			@media (prefers-reduced-motion: reduce) {
+				*,
+				*::before,
+				*::after {
+					transition: none !important;
+					animation: none !important;
+					scroll-behavior: auto !important;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<a class="skip" href="#test">К пробному тесту</a>
+
+		<header class="top wrap">
+			<a class="brand" href="#">Frontovik</a>
+			<a class="btn btn--small" href="#login">Войти</a>
+		</header>
+
+		<main>
+			<div class="hero wrap">
+				<div class="hero__intro">
+					<h1>Проверь себя до первой пары</h1>
+					<p class="lead">
+						Это пробный тест из четырёх вопросов, по одному каждого типа из курса «Введение в
+						программирование». Баллы, уровни и достижения устроены так же, как в курсе.
+					</p>
+				</div>
+
+				<div class="hero__test" id="test">
+					<form class="card quiz" id="quiz" novalidate autocomplete="off" aria-label="Пробный тест">
+						<div class="card__head">
+							<p class="card__count">Вопрос <span id="num">1</span> из 4</p>
+							<p class="card__type" id="type">Один правильный ответ</p>
+						</div>
+
+						<div class="card__body quiz__body">
+							<ol class="steps" aria-label="Вопросы теста">
+								<li>
+									<button type="button" class="step" data-go="0" aria-current="step">
+										<span class="sr">Вопрос </span>1
+									</button>
+								</li>
+								<li>
+									<button type="button" class="step" data-go="1">
+										<span class="sr">Вопрос </span>2
+									</button>
+								</li>
+								<li>
+									<button type="button" class="step" data-go="2">
+										<span class="sr">Вопрос </span>3
+									</button>
+								</li>
+								<li>
+									<button type="button" class="step" data-go="3">
+										<span class="sr">Вопрос </span>4
+									</button>
+								</li>
+							</ol>
+
+							<fieldset class="q">
+								<legend class="q__text" tabindex="-1">Сколько бит в одном байте?</legend>
+								<div class="opts">
+									<label class="opt"
+										><input type="radio" name="q1" value="4" /><span class="opt__face"
+											>4</span
+										></label
+									>
+									<label class="opt"
+										><input type="radio" name="q1" value="8" /><span class="opt__face"
+											>8</span
+										></label
+									>
+									<label class="opt"
+										><input type="radio" name="q1" value="16" /><span class="opt__face"
+											>16</span
+										></label
+									>
+									<label class="opt"
+										><input type="radio" name="q1" value="1024" /><span class="opt__face"
+											>1024</span
+										></label
+									>
+								</div>
+							</fieldset>
+
+							<fieldset class="q" hidden>
+								<legend class="q__text" tabindex="-1">Какие выражения истинны?</legend>
+								<p class="q__hint">Отметь все подходящие.</p>
+								<div class="opts">
+									<label class="opt opt--check"
+										><input type="checkbox" name="q2" value="a" /><span class="opt__face"
+											>1 И 0</span
+										></label
+									>
+									<label class="opt opt--check"
+										><input type="checkbox" name="q2" value="b" /><span class="opt__face"
+											>1 ИЛИ 0</span
+										></label
+									>
+									<label class="opt opt--check"
+										><input type="checkbox" name="q2" value="c" /><span class="opt__face"
+											>НЕ 0</span
+										></label
+									>
+									<label class="opt opt--check"
+										><input type="checkbox" name="q2" value="d" /><span class="opt__face"
+											>0 ИЛИ 0</span
+										></label
+									>
+								</div>
+							</fieldset>
+
+							<fieldset class="q" hidden>
+								<legend class="q__text" tabindex="-1">
+									Запиши число <span class="q__num">1011<sub>2</sub></span> в десятичной системе.
+								</legend>
+								<label class="field" for="q3">Твой ответ</label>
+								<input
+									class="input"
+									id="q3"
+									name="q3"
+									type="text"
+									inputmode="numeric"
+									maxlength="12"
+									autocomplete="off"
+									aria-describedby="q3-hint"
+								/>
+								<p class="q__hint" id="q3-hint">Только число.</p>
+							</fieldset>
+
+							<fieldset class="q" hidden>
+								<legend class="q__text" tabindex="-1">
+									Соедини устройство и то, что оно делает.
+								</legend>
+								<div class="match">
+									<div class="match__row">
+										<label for="m-cpu">Процессор</label>
+										<select class="select" id="m-cpu" name="m-cpu">
+											<option value="">Выбери, что он делает</option>
+											<option value="disk">хранит данные без питания</option>
+											<option value="cmd">выполняет команды</option>
+											<option value="mem">хранит данные до выключения</option>
+										</select>
+									</div>
+									<div class="match__row">
+										<label for="m-ram">Оперативная память</label>
+										<select class="select" id="m-ram" name="m-ram">
+											<option value="">Выбери, что она делает</option>
+											<option value="disk">хранит данные без питания</option>
+											<option value="cmd">выполняет команды</option>
+											<option value="mem">хранит данные до выключения</option>
+										</select>
+									</div>
+									<div class="match__row">
+										<label for="m-drive">Накопитель</label>
+										<select class="select" id="m-drive" name="m-drive">
+											<option value="">Выбери, что он делает</option>
+											<option value="disk">хранит данные без питания</option>
+											<option value="cmd">выполняет команды</option>
+											<option value="mem">хранит данные до выключения</option>
+										</select>
+									</div>
+								</div>
+							</fieldset>
+
+							<div class="quiz__foot">
+								<p class="quiz__gap" id="gap" hidden></p>
+								<div class="quiz__nav">
+									<button type="button" class="btn" id="prev" disabled>Назад</button>
+									<button type="button" class="btn btn--primary" id="next">Дальше</button>
+									<button type="submit" class="btn btn--primary" id="send" hidden>
+										Отправить на проверку
+									</button>
+								</div>
+							</div>
+						</div>
+					</form>
+
+					<section class="card result" id="result" aria-labelledby="result-h" hidden>
+						<div class="card__head">
+							<h2 id="result-h" tabindex="-1">Проверено</h2>
+						</div>
+						<div class="card__body">
+							<div class="score">
+								<p class="score__grade">
+									<span class="score__label">Оценка за тест</span><strong id="grade">0 из 4</strong>
+								</p>
+								<p class="score__points">
+									<span class="score__label">Игровые баллы</span
+									><strong class="sticker" id="gained">+0</strong>
+								</p>
+							</div>
+							<p class="result__note">
+								За верный ответ начисляется 10 игровых баллов. Они считаются отдельно от оценки.
+							</p>
+							<ul class="won" id="won"></ul>
+							<h3>Разбор ответов</h3>
+							<ol class="review" id="review"></ol>
+							<div class="result__actions">
+								<button type="button" class="btn" id="again">Пройти ещё раз</button>
+								<a class="btn btn--primary" href="#login">Войти</a>
+							</div>
+							<p class="result__reg">
+								Регистрации нет. Учётную запись создаёт администратор курса.
+							</p>
+						</div>
+					</section>
+
+					<p class="autosave">Ответы сохраняются в браузере. Обнови страницу, они останутся.</p>
+					<noscript
+						><p class="noscript">Пробный тест работает только с включённым JavaScript.</p></noscript
+					>
+					<p class="sr" id="live" role="status" aria-live="polite"></p>
+				</div>
+
+				<section class="hud" aria-label="Прогресс в пробном тесте">
+					<div class="hud__top">
+						<div
+							class="avatar"
+							role="img"
+							aria-label="Талисман Frontovik, программист в каске"
+						></div>
+						<div>
+							<p class="hud__lvl" id="lvl">Уровень 1</p>
+							<p class="hud__pts" id="pts">0 из 30 баллов до уровня 2</p>
+						</div>
+					</div>
+					<div
+						class="bar"
+						id="bar"
+						role="progressbar"
+						aria-label="Баллы до уровня 2"
+						aria-valuemin="0"
+						aria-valuemax="30"
+						aria-valuenow="0"
+					>
+						<span class="bar__fill" id="fill"></span>
+					</div>
+
+					<ul class="ach" aria-label="Достижения">
+						<li class="ach__item" data-ach="first">
+							<svg class="badge" viewBox="0 0 56 56" aria-hidden="true">
+								<circle class="badge__shape" cx="28" cy="28" r="23" />
+								<path
+									class="badge__icon"
+									d="M18 29l7 7 13-14"
+									fill="none"
+									stroke="#1C2412"
+									stroke-width="4.5"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								/>
+							</svg>
+							<div>
+								<p class="ach__name">
+									Первый тест<span class="sr ach__state">, ещё не получено</span>
+								</p>
+								<p class="ach__hint">Заверши первый тест.</p>
+							</div>
+						</li>
+						<li class="ach__item" data-ach="clean">
+							<svg class="badge" viewBox="0 0 56 56" aria-hidden="true">
+								<polygon class="badge__shape" points="28,3 53,28 28,53 3,28" />
+								<polygon
+									class="badge__icon"
+									points="28,17 30.7,24.3 38.5,24.6 32.4,29.4 34.5,36.9 28,32.6 21.5,36.9 23.6,29.4 17.5,24.6 25.3,24.3"
+									fill="#1C2412"
+									stroke="#1C2412"
+									stroke-width="1.5"
+									stroke-linejoin="round"
+								/>
+							</svg>
+							<div>
+								<p class="ach__name">
+									Без ошибок<span class="sr ach__state">, ещё не получено</span>
+								</p>
+								<p class="ach__hint">Набери максимум за тест.</p>
+							</div>
+						</li>
+						<li class="ach__item">
+							<svg class="badge" viewBox="0 0 56 56" aria-hidden="true">
+								<polygon class="badge__shape" points="28,3 50,15.5 50,40.5 28,53 6,40.5 6,15.5" />
+								<path
+									class="badge__icon"
+									d="M24 22l5-4v20M24 38h10"
+									fill="none"
+									stroke="#1C2412"
+									stroke-width="4"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								/>
+							</svg>
+							<div>
+								<p class="ach__name">Первый модуль<span class="sr">, откроется в курсе</span></p>
+								<p class="ach__hint">Пройди первый модуль в курсе.</p>
+							</div>
+						</li>
+						<li class="ach__item">
+							<svg class="badge" viewBox="0 0 56 56" aria-hidden="true">
+								<path class="badge__shape" d="M7 6h42v24c0 12-10 19-21 23C17 49 7 42 7 30z" />
+								<path
+									class="badge__icon"
+									d="M22 17v23M22 18l14 5-14 6z"
+									fill="#1C2412"
+									stroke="#1C2412"
+									stroke-width="3.5"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+								/>
+							</svg>
+							<div>
+								<p class="ach__name">Курс завершён<span class="sr">, откроется в курсе</span></p>
+								<p class="ach__hint">Пройди все обязательные материалы и тесты курса.</p>
+							</div>
+						</li>
+					</ul>
+				</section>
+			</div>
+
+			<section class="info wrap" aria-labelledby="topics-h">
+				<h2 id="topics-h">Темы курса</h2>
+				<div class="info__body">
+					<ul class="topics">
+						<li>Основы работы компьютера</li>
+						<li>Представление информации</li>
+						<li>Алгоритмы</li>
+						<li>Логические операции</li>
+						<li>Организация памяти</li>
+					</ul>
+					<p>
+						Курс разбит на модули, в каждом есть теория и тесты. Вопросы пробного теста взяты из
+						этих тем. Курс готовит к дисциплине «Алгоритмы и алгоритмические языки».
+					</p>
+				</div>
+			</section>
+
+			<section class="info wrap" aria-labelledby="tests-h">
+				<h2 id="tests-h">Как проходят тесты в курсе</h2>
+				<div class="info__body">
+					<dl class="facts">
+						<div>
+							<dt>Время</dt>
+							<dd>Если преподаватель ограничил время, на странице теста идёт таймер.</dd>
+						</div>
+						<div>
+							<dt>Срок и попытки</dt>
+							<dd>У теста может быть дедлайн. Число попыток тоже задаёт преподаватель.</dd>
+						</div>
+						<div>
+							<dt>Разбор ошибок</dt>
+							<dd>
+								Свои ошибки и верные ответы ты увидишь, если преподаватель включил подробную
+								проверку.
+							</dd>
+						</div>
+						<div>
+							<dt>Теория</dt>
+							<dd>
+								Материал отмечается просмотренным, когда ты долистал до нужного места. Это ещё не
+								значит, что тема усвоена. Для этого после теории идёт тест.
+							</dd>
+						</div>
+						<div>
+							<dt>Личный кабинет</dt>
+							<dd>
+								В кабинете видны назначенные курсы, процент прохождения, результаты тестов и
+								достижения.
+							</dd>
+						</div>
+						<div>
+							<dt>Баллы и оценка</dt>
+							<dd>Игровые баллы повышают уровень. На оценку за тест они не влияют.</dd>
+						</div>
+					</dl>
+				</div>
+			</section>
+
+			<section class="info wrap" aria-labelledby="roles-h">
+				<h2 id="roles-h">Тем, кто ведёт курс</h2>
+				<div class="info__body">
+					<div class="roles">
+						<div>
+							<h3>Преподаватель</h3>
+							<ul>
+								<li>Редактирует модули, загружает файлы, меняет порядок тем.</li>
+								<li>Ведёт банк вопросов. Один вопрос можно поставить в несколько тестов.</li>
+								<li>
+									Собирает тесты в конструкторе, задаёт баллы, время, дедлайн и число попыток.
+								</li>
+								<li>
+									Видит таблицу группы с прогрессом, баллами, попытками и датой последней
+									активности. Успеваемость выделена цветом.
+								</li>
+								<li>Смотрит средние показатели группы и статистику по каждому заданию.</li>
+							</ul>
+						</div>
+						<div>
+							<h3>Администратор</h3>
+							<ul>
+								<li>Создаёт и удаляет учётные записи, назначает роли.</li>
+								<li>Собирает учебные группы и назначает им преподавателей.</li>
+								<li>
+									Импортирует студентов из CSV. Система проверяет обязательные поля и повторы.
+								</li>
+								<li>Видит общую статистику по всем группам.</li>
+							</ul>
+						</div>
+					</div>
+					<p>Права доступа проверяет сервер. Студент видит только свои курсы и результаты.</p>
+				</div>
+			</section>
+
+			<section class="info wrap" aria-labelledby="later-h">
+				<h2 id="later-h">Чего пока нет</h2>
+				<div class="info__body">
+					<p class="later">
+						В первой версии система не проверяет программный код. Позже, возможно, подключим Яндекс
+						Контест. Рейтинга и персональных рекомендаций тоже пока нет.
+					</p>
+				</div>
+			</section>
+
+			<section class="enter wrap" aria-labelledby="enter-h">
+				<h2 id="enter-h">Остальное открывается после входа</h2>
+				<p>Регистрации нет. Учётную запись создаёт администратор курса.</p>
+				<a class="btn btn--primary btn--onink" href="#login">Войти</a>
+			</section>
+		</main>
+
+		<footer class="foot wrap">
+			<p>Frontovik, курсовой проект. Веб-приложение для курса «Введение в программирование».</p>
+			<ul class="foot__team" aria-label="Команда">
+				<li><b>Виолетта Сухинец</b><span>админ-панель и учебная аналитика</span></li>
+				<li><b>Иван Рознов</b><span>архитектура и серверная часть</span></li>
+				<li><b>Сергей Дерлугов</b><span>интерфейсы и учебные сценарии</span></li>
+			</ul>
+		</footer>
+
+		<script>
+			(function () {
+				"use strict";
+
+				var KEY = "frontovik-demo-test";
+				var LEVEL_UP = 30;
+				var PER_ANSWER = 10;
+
+				var TYPES = [
+					"Один правильный ответ",
+					"Несколько правильных ответов",
+					"Ввод ответа",
+					"Сопоставление",
+				];
+				var QUESTIONS = [
+					"Сколько бит в одном байте?",
+					"Какие выражения истинны?",
+					"Запиши число 1011<sub>2</sub> в десятичной системе.",
+					"Соедини устройство и то, что оно делает.",
+				];
+				var LOGIC = { a: "1 И 0", b: "1 ИЛИ 0", c: "НЕ 0", d: "0 ИЛИ 0" };
+				var DEVICES = [
+					{ key: "cpu", name: "Процессор", right: "cmd" },
+					{ key: "ram", name: "Оперативная память", right: "mem" },
+					{ key: "drive", name: "Накопитель", right: "disk" },
+				];
+				var ACTIONS = {
+					cmd: "выполняет команды",
+					mem: "хранит данные до выключения",
+					disk: "хранит данные без питания",
+				};
+
+				function byId(id) {
+					return document.getElementById(id);
+				}
+				function all(root, sel) {
+					return Array.prototype.slice.call(root.querySelectorAll(sel));
+				}
+				function el(tag, cls, text) {
+					var node = document.createElement(tag);
+					if (cls) node.className = cls;
+					if (text != null) node.textContent = text;
+					return node;
+				}
+
+				var form = byId("quiz");
+				var result = byId("result");
+				var panels = all(form, ".q");
+				var steps = all(form, ".step");
+				var selects = all(form, ".select");
+				var prev = byId("prev");
+				var next = byId("next");
+				var send = byId("send");
+				var gap = byId("gap");
+				var live = byId("live");
+				var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+				var index = 0;
+				var done = false;
+
+				/* Answers live in the form controls. These two read and write them. */
+				function read() {
+					var q1 = form.querySelector('input[name="q1"]:checked');
+					var q4 = {};
+					DEVICES.forEach(function (d) {
+						q4[d.key] = form.elements["m-" + d.key].value;
+					});
+					return {
+						q1: q1 ? q1.value : "",
+						q2: all(form, 'input[name="q2"]:checked').map(function (c) {
+							return c.value;
+						}),
+						q3: form.elements.q3.value,
+						q4: q4,
+					};
+				}
+				function write(a) {
+					if (!a) return;
+					all(form, 'input[name="q1"]').forEach(function (r) {
+						r.checked = r.value === a.q1;
+					});
+					all(form, 'input[name="q2"]').forEach(function (c) {
+						c.checked = (a.q2 || []).indexOf(c.value) !== -1;
+					});
+					form.elements.q3.value = a.q3 || "";
+					DEVICES.forEach(function (d) {
+						form.elements["m-" + d.key].value = (a.q4 && a.q4[d.key]) || "";
+					});
+				}
+
+				function save() {
+					try {
+						localStorage.setItem(KEY, JSON.stringify({ a: read(), i: index, done: done }));
+					} catch (e) {
+						/* storage is unavailable, the test still works */
+					}
+				}
+				function load() {
+					try {
+						return JSON.parse(localStorage.getItem(KEY));
+					} catch (e) {
+						return null;
+					}
+				}
+				function forget() {
+					try {
+						localStorage.removeItem(KEY);
+					} catch (e) {
+						/* nothing to clear */
+					}
+				}
+
+				function answered(a) {
+					return [
+						a.q1 !== "",
+						a.q2.length > 0,
+						a.q3.trim() !== "",
+						DEVICES.every(function (d) {
+							return a.q4[d.key] !== "";
+						}),
+					];
+				}
+				function check(a) {
+					return [
+						a.q1 === "8",
+						a.q2.slice().sort().join("") === "bc",
+						a.q3.replace(/\s+/g, "") === "11",
+						DEVICES.every(function (d) {
+							return a.q4[d.key] === d.right;
+						}),
+					];
+				}
+
+				/* One question on screen at a time */
+				function refresh() {
+					var has = answered(read());
+					steps.forEach(function (s, i) {
+						s.classList.toggle("is-answered", has[i]);
+						if (i === index) s.setAttribute("aria-current", "step");
+						else s.removeAttribute("aria-current");
+						s.setAttribute(
+							"aria-label",
+							"Вопрос " + (i + 1) + (has[i] ? ", ответ дан" : ", без ответа"),
+						);
+					});
+					selects.forEach(function (s) {
+						s.classList.toggle("is-set", s.value !== "");
+					});
+
+					var last = index === panels.length - 1;
+					var missing = [];
+					has.forEach(function (ok, i) {
+						if (!ok) missing.push(i + 1);
+					});
+					if (last && missing.length) {
+						gap.textContent =
+							missing.length === 1
+								? "Без ответа остался вопрос " + missing[0] + "."
+								: "Без ответа остались вопросы " +
+									missing.slice(0, -1).join(", ") +
+									" и " +
+									missing[missing.length - 1] +
+									".";
+						gap.hidden = false;
+					} else {
+						gap.hidden = true;
+					}
+				}
+
+				function show(i, moveFocus) {
+					index = Math.max(0, Math.min(panels.length - 1, i));
+					panels.forEach(function (p, n) {
+						p.hidden = n !== index;
+					});
+					byId("num").textContent = String(index + 1);
+					byId("type").textContent = TYPES[index];
+					prev.disabled = index === 0;
+					var last = index === panels.length - 1;
+					next.hidden = last;
+					send.hidden = !last;
+					refresh();
+					if (moveFocus) {
+						panels[index].querySelector(".q__text").focus({ preventScroll: true });
+						keepInView();
+					}
+				}
+
+				function keepInView() {
+					var top = byId("test").getBoundingClientRect().top;
+					if (top < 0)
+						byId("test").scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+				}
+
+				/* Game side: points, level, achievements */
+				var lvl = byId("lvl");
+				var pts = byId("pts");
+				var bar = byId("bar");
+				var fill = byId("fill");
+				var slots = {
+					first: document.querySelector('[data-ach="first"]'),
+					clean: document.querySelector('[data-ach="clean"]'),
+				};
+
+				function setSlot(name, on, animate) {
+					var badge = slots[name].querySelector(".badge");
+					badge.classList.toggle("is-on", on);
+					badge.classList.toggle("is-pop", on && animate);
+					slots[name].querySelector(".ach__state").textContent = on
+						? ", получено"
+						: ", ещё не получено";
+				}
+
+				function setHud(points, won, animate) {
+					var up = points >= LEVEL_UP;
+					lvl.textContent = up ? "Уровень 2" : "Уровень 1";
+					lvl.classList.toggle("is-pop", up && animate);
+					pts.textContent = up
+						? points + " баллов, уровень 2 открыт"
+						: points + " из " + LEVEL_UP + " баллов до уровня 2";
+					var share = Math.min(points, LEVEL_UP) / LEVEL_UP;
+					fill.style.transition = animate ? "" : "none";
+					fill.style.width = share * 100 + "%";
+					fill.classList.toggle("is-part", share > 0 && share < 1);
+					bar.setAttribute("aria-valuenow", String(Math.min(points, LEVEL_UP)));
+					setSlot("first", won.first, animate);
+					setSlot("clean", won.clean, animate);
+				}
+
+				/* Result card */
+				function markIcon(ok) {
+					var d = ok ? "M7 13.5l4 4 8-9" : "M8.5 8.5l9 9M17.5 8.5l-9 9";
+					var span = el("span", "mark");
+					span.setAttribute("aria-hidden", "true");
+					span.innerHTML =
+						'<svg viewBox="0 0 26 26"><path d="' +
+						d +
+						'" fill="none" stroke="#1C2412" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+					return span;
+				}
+				function line(label, value) {
+					var p = el("p", "review__a");
+					p.appendChild(el("span", "", label + " "));
+					p.appendChild(document.createTextNode(value));
+					return p;
+				}
+				function yours(a, i) {
+					if (i === 0) return a.q1 || "нет ответа";
+					if (i === 1)
+						return a.q2.length
+							? a.q2
+									.map(function (k) {
+										return LOGIC[k];
+									})
+									.join(", ")
+							: "нет ответа";
+					if (i === 2) return a.q3.trim() || "нет ответа";
+					return DEVICES.map(function (d) {
+						return d.name.toLowerCase() + " " + (a.q4[d.key] ? ACTIONS[a.q4[d.key]] : "без пары");
+					}).join("; ");
+				}
+				function right(i) {
+					if (i === 0) return "8";
+					if (i === 1) return LOGIC.b + ", " + LOGIC.c;
+					if (i === 2) return "11";
+					return DEVICES.map(function (d) {
+						return d.name.toLowerCase() + " " + ACTIONS[d.right];
+					}).join("; ");
+				}
+
+				function showResult(animate) {
+					var a = read();
+					var marks = check(a);
+					var correct = marks.filter(Boolean).length;
+					var points = correct * PER_ANSWER;
+					var won = { first: true, clean: correct === marks.length };
+
+					byId("grade").textContent = correct + " из " + marks.length;
+					byId("gained").textContent = "+" + points;
+
+					var wonList = byId("won");
+					wonList.textContent = "";
+					[
+						["first", "Новое достижение «Первый тест»"],
+						["clean", "Новое достижение «Без ошибок»"],
+					].forEach(function (pair) {
+						if (!won[pair[0]]) return;
+						var li = el("li");
+						var badge = slots[pair[0]].querySelector(".badge").cloneNode(true);
+						badge.classList.add("is-on");
+						badge.classList.toggle("is-pop", animate);
+						li.appendChild(badge);
+						li.appendChild(el("span", "", pair[1]));
+						wonList.appendChild(li);
+					});
+
+					var review = byId("review");
+					review.textContent = "";
+					marks.forEach(function (ok, i) {
+						var li = el("li", "review__row" + (ok ? "" : " is-bad"));
+						li.appendChild(markIcon(ok));
+						var body = el("div");
+						var q = el("p", "review__q");
+						q.innerHTML =
+							'<span class="sr">' + (ok ? "Верно. " : "Неверно. ") + "</span>" + QUESTIONS[i];
+						body.appendChild(q);
+						body.appendChild(line("Твой ответ:", yours(a, i)));
+						if (!ok) body.appendChild(line("Верный ответ:", right(i)));
+						li.appendChild(body);
+						review.appendChild(li);
+					});
+
+					form.hidden = true;
+					result.hidden = false;
+
+					if (animate) {
+						// Let the empty bar paint first so the fill visibly grows.
+						requestAnimationFrame(function () {
+							requestAnimationFrame(function () {
+								setHud(points, won, true);
+							});
+						});
+						live.textContent =
+							"Проверено. Оценка за тест " +
+							correct +
+							" из " +
+							marks.length +
+							". Игровые баллы: " +
+							points +
+							". Новое достижение «Первый тест»" +
+							(won.clean ? " и «Без ошибок»." : ".");
+						byId("result-h").focus({ preventScroll: true });
+						keepInView();
+					} else {
+						setHud(points, won, false);
+					}
+				}
+
+				function restart() {
+					form.reset();
+					done = false;
+					forget();
+					result.hidden = true;
+					form.hidden = false;
+					setHud(0, { first: false, clean: false }, false);
+					live.textContent = "Тест начат заново.";
+					show(0, true);
+				}
+
+				/* Wiring */
+				form.addEventListener("input", function () {
+					refresh();
+					save();
+				});
+				form.addEventListener("change", function () {
+					refresh();
+					save();
+				});
+				steps.forEach(function (s) {
+					s.addEventListener("click", function () {
+						show(Number(s.getAttribute("data-go")), true);
+						save();
+					});
+				});
+				prev.addEventListener("click", function () {
+					show(index - 1, true);
+					save();
+				});
+				next.addEventListener("click", function () {
+					show(index + 1, true);
+					save();
+				});
+				form.addEventListener("submit", function (e) {
+					e.preventDefault();
+					// Enter inside a field moves on. Only the last question sends the test.
+					if (index < panels.length - 1) {
+						show(index + 1, true);
+						save();
+						return;
+					}
+					done = true;
+					save();
+					showResult(true);
+				});
+				byId("again").addEventListener("click", restart);
+
+				/* Restore an unfinished or finished attempt */
+				var saved = load();
+				if (saved && saved.a) {
+					write(saved.a);
+					index = Number(saved.i) || 0;
+					done = Boolean(saved.done);
+				}
+				if (done) {
+					show(index, false);
+					showResult(false);
+				} else show(index, false);
+			})();
+		</script>
+		<script src="../shared/switcher.js"></script>
+	</body>
+</html>

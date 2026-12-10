@@ -5,8 +5,11 @@ tests, progress, analytics and gamification, with three roles (student, teacher,
 **Read this file before starting any ticket.** It is the project's decision record. If you
 deliberately change a decision here, update this file in the same change.
 
-- Tickets live in `.scratch/intro-programming-lms/issues/`. Work only on tickets whose blockers
-  are done. Each ticket is a vertical slice (DB → API → UI → tests).
+- Tickets are **GitHub Issues** in `Luaneo/frontovik` (`gh issue list`, `gh issue view <n>`).
+  Take an open issue whose "Blocked by" issues are all closed (GitHub tracks them as issue
+  dependencies). Labels: `lane: A`, `lane: B`, `lane: shared`, `ready-for-agent`, `awaiting-human-review`. Each issue is
+  a vertical slice (DB → API → UI → tests). Tick its checkboxes as you go and close it from the
+  commit or PR with `Closes #<n>`. Ticket numbers in this file are issue numbers.
 - Two lanes work in parallel: **A** handles learning & testing, **B** handles people & insights.
   The interfaces between them are the course outline tables and the event log (see below).
 - User-facing text is in **Russian**. Code, comments and identifiers are in English.
@@ -20,7 +23,7 @@ deliberately change a decision here, update this file in the same change.
 | Database   | Cloudflare D1 (SQLite), plain SQL migrations                                  | Managed SQL with local simulation; no ORM to learn                                |
 | Validation | zod 4                                                                         | Shared schemas for request bodies                                                 |
 | Frontend   | React 19 + React Compiler 1.0, TanStack Router (file routes) + TanStack Query | Type-safe routes/params, loaders with a shared cache, no manual memo; SPA, no SSR |
-| Styling    | Tailwind CSS 4 with semantic color tokens (`src/client/styles.css`)           | Utilities in JSX, light/dark themes from one set of tokens                        |
+| Styling    | Tailwind CSS 4, "sticker" design from landing variant 4, light theme only     | Utilities in JSX over a small set of tokens; Unbounded + Onest fonts, self-hosted |
 | Build/dev  | Vite+ (`vp`) + Cloudflare Vite plugin, driven by the `cf` CLI                 | The Worker runs in real `workerd` during dev                                      |
 | API tests  | Vitest + `@cloudflare/vitest-plugin`                                          | Tests run inside the Workers runtime against a real local D1                      |
 | UI tests   | Playwright (Chromium only)                                                    | Browser smoke tests against the dev server                                        |
@@ -41,6 +44,7 @@ pnpm test:e2e     # Playwright smoke tests (starts its own dev server on :5174)
 pnpm typecheck    # regenerates the route tree and binding types, then type-checks client, worker and node projects
 pnpm check        # format + lint (Vite+); `pnpm format` fixes formatting
 pnpm build        # production build into .cloudflare/output
+pnpm ship         # manual deploy: migrate + seed production, then `cf deploy` (CI does this on main)
 ```
 
 Before you say a ticket is done, run: `pnpm typecheck && pnpm check && pnpm test && pnpm test:e2e`.
@@ -48,7 +52,7 @@ Before you say a ticket is done, run: `pnpm typecheck && pnpm check && pnpm test
 Machine constraint: the dev laptops have 8 GB of RAM. Run at most one dev server at a time,
 prefer `pnpm test` over watch mode, and don't install extra browsers or heavy tooling.
 
-Demo accounts (local only): `admin/admin123`, `teacher/teacher123`, `student1/student123`,
+Demo accounts (local and on the public deploy): `admin/admin123`, `teacher/teacher123`, `student1/student123`,
 `student2/student123`.
 
 ## Layout
@@ -56,7 +60,7 @@ Demo accounts (local only): `admin/admin123`, `teacher/teacher123`, `student1/st
 ```
 cloudflare.config.ts   Worker name, D1 binding, assets routing, observability
 migrations/            D1 SQL migrations: NNNN_description.sql, append-only
-scripts/               Node scripts (local DB setup); run with plain `node`
+scripts/               Node scripts (DB setup, local and production); run with plain `node`
 src/shared/            Types and constants used by both client and worker (no runtime deps)
   api.ts               Request/response types for every endpoint
   events.ts            Learning-event contract (lane interface)
@@ -70,8 +74,8 @@ src/worker/            The API Worker
   db/                  Outline queries, seed data
 src/client/            React SPA (index.html at the repo root is its entry)
   router.tsx           QueryClient + router setup (default pending/error/not-found states)
-  styles.css           Tailwind entry: @theme tokens (colors, radius, font) + dark values
-  components/ui.tsx    Shared UI pieces: PageTitle, SectionTitle, Card, Button, TextField, Table, …
+  styles.css           Tailwind entry: @theme tokens (colors, shadows, radii, fonts)
+  components/ui.tsx    Shared UI pieces: PageTitle, Card, CardHeader, Button, TextField, Tag, Table, …
   auth.ts              requireRole() route guard, useLogin() / useLogout()
   api.ts               api() fetch wrapper, ApiError, orNotFound() for loaders
   queries/<area>.ts    TanStack Query `queryOptions` per API area
@@ -79,6 +83,7 @@ src/client/            React SPA (index.html at the repo root is its entry)
   routeTree.gen.ts     Generated by the router plugin / `tsr generate`; git-ignored, never edit
 test/                  API tests (*.test.ts) + setup and helpers
 e2e/                   Playwright specs
+docs/design/           variant-4.html: the chosen landing design, the visual reference for new UI
 ```
 
 ## Conventions
@@ -150,12 +155,21 @@ e2e/                   Playwright specs
   test draft in localStorage) is fine.
 - Use typed links (`<Link to="/student/courses/$courseId" params={...}>`), not string URLs.
   Search params go through `validateSearch` with a zod schema.
-- Style with Tailwind utilities in `className`. Colors are semantic tokens only (`bg-surface`,
-  `text-muted`, `border-line`, `bg-accent text-on-accent`, `text-danger`, `text-success`, …); the
-  default palette is switched off so dark mode can't break. A new color or size is a new token
-  in `@theme` in `styles.css` (plus its dark value), not an arbitrary `[#hex]` value.
-- Reuse the pieces in `components/ui.tsx` for titles, cards, buttons, inputs and tables. Add a
-  piece there once two screens need it. Combine classes with `cx()`. `pnpm format` sorts classes.
+- The look is the "sticker" style of `docs/design/variant-4.html`: 3px ink outlines
+  (`border-3 border-ink`), hard offset shadows (`shadow-lift-sm/lift/lift-lg`), things that press
+  down on click, `font-display` (Unbounded) for headings and numbers. Its colors are **not** used:
+  ours are in `styles.css`. For the test-taking screens (tickets 04–06) and gamification (09),
+  copy the matching parts of that file (question card, answer options, step dots, result,
+  level bar, achievement badges) and swap its colors for our tokens.
+- Style with Tailwind utilities in `className`. Colors are semantic tokens only: `bg-canvas`
+  (page), `bg-surface` (cards), `bg-paper` (controls), `text-ink`/`border-ink`, `text-muted`,
+  `bg-accent text-on-accent` (primary actions), `bg-amber` (points, levels, achievements),
+  `danger`/`success` and their `-tint`s, `text-warning` (the 50–79% band). The default palette is switched off. A new color or
+  size is a new token in `@theme` in `styles.css`, not an arbitrary `[#hex]` value.
+- Reuse the pieces in `components/ui.tsx` for titles, cards, buttons, tags, inputs and tables. Add
+  a piece there once two screens need it. Combine classes with `cx()`, but don't pass a class that
+  fights a component's own (there is no class merging): add a prop instead, like `Tag size`.
+  `pnpm format` sorts classes.
 - React Compiler memoizes components automatically: don't add `useMemo`, `useCallback` or
   `memo()` by hand. Code must follow the Rules of React (no mutating props/state during render),
   or the compiler silently skips that component.
@@ -173,17 +187,29 @@ e2e/                   Playwright specs
 - Add a **Playwright** test when the ticket says "browser test". Keep specs fast and
   non-destructive to seed data.
 
-## Deploying (ticket 11)
+## Deploying
 
-`cf auth login`, then `pnpm deploy`. The first deploy creates the D1 database
-`intro-programming-db` by name, because production config omits the id. After that:
+**Every push to `main` that passes CI goes live** at
+<https://intro-programming.select-money.workers.dev>. Send that link to testers; the demo
+accounts above work there too. The `deploy` job in `.github/workflows/ci.yml` runs
+`pnpm db:setup:remote` (apply new migrations to the production D1, then seed demo data with
+INSERT OR IGNORE, so existing rows are kept), then `pnpm build` and `cf deploy --prebuilt`. Pull
+requests are checked but not deployed.
 
-1. `npx cf d1 list` to get the database id.
-2. `npx cf d1 migrations apply <id>` to migrate the remote DB.
-3. Create the demo accounts for production. This is not automated yet.
-
-The local DB uses a fixed id (`scripts/local-d1-id.ts`), so it is never confused with the
-remote one. Workers Logs and Traces are enabled in config.
+- Migrations reach production **before** the new code does, while the old version is still
+  serving. Keep them additive: add tables and columns. To drop or rename something, first ship
+  code that stops using it, then drop it in a later migration.
+- Seed data lands in production too. Add new demo rows there only if testers should see them.
+- A manual deploy from a laptop: `npx cf auth login`, then `pnpm ship`. Don't use
+  `pnpm deploy`; that's a pnpm built-in command, not our script.
+- Database ids are in `scripts/d1-ids.ts`: a fixed local id for dev and tests, plus the
+  production id. The local id is never confused with the remote database.
+- CI signs in with the repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The
+  token uses the "Edit Cloudflare Workers" template plus D1 Edit, has no IP filter, and expires
+  in December 2027.
+- Workers Logs and Traces are enabled. See the Cloudflare dashboard → Workers →
+  intro-programming → Observability. Login takes about 0.3 s in production, so PBKDF2 at 100k
+  iterations fits the CPU limit for now.
 
 ## Lane B implementation (tickets 07–10)
 

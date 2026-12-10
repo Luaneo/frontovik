@@ -189,6 +189,12 @@ importers:
 
   .:
     dependencies:
+      '@fontsource-variable/onest':
+        specifier: ^5.3.2
+        version: 5.3.2
+      '@fontsource-variable/unbounded':
+        specifier: ^5.3.1
+        version: 5.3.1
       '@tanstack/react-query':
         specifier: 5.108.7
         version: 5.108.7(@types/react@19.3.3)(react@19.3.1)
@@ -622,6 +628,12 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource-variable/onest@5.3.2':
+    resolution: {integrity: sha512-rxvxSvCVTwzIX8tg6GCrvhlumgTmLF1ehIVlUXrw+uiX4neFgS5g8eT3zalksoXjlUzY3igg9Rr72h3hKbwc4w==}
+
+  '@fontsource-variable/unbounded@5.3.1':
+    resolution: {integrity: sha512-05+bMKGnxFdMNZwlXijz5sETGkd5/pWTGkNPS9FVLzzFmFA/88J8wMBt+vQTT7Ta6dcnXwm7m0h1cWeSVN0/Pw==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -2823,6 +2835,10 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource-variable/onest@5.3.2': {}
+
+  '@fontsource-variable/unbounded@5.3.1': {}
 
   '@img/colour@1.1.0': {}
 

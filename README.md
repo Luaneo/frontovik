@@ -5,7 +5,11 @@
 
 Стек: Cloudflare Workers + D1, Hono 5, React 19 (с React Compiler) + TanStack Router/Query,
 Tailwind CSS 4. Подробности, соглашения и правила для агентов
-описаны в [AGENTS.md](AGENTS.md). Тикеты лежат в `.scratch/intro-programming-lms/issues/`.
+описаны в [AGENTS.md](AGENTS.md). Задачи ведём в [GitHub Issues](https://github.com/Luaneo/frontovik/issues).
+
+Каждый зелёный пуш в `main` сразу выкатывается на
+<https://intro-programming.select-money.workers.dev>. Эту ссылку можно давать тестерам, демо-аккаунты
+те же, что ниже.
 
 ## Быстрый старт
 

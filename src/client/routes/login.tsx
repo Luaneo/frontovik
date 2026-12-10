@@ -28,11 +28,11 @@ function LoginPage() {
 
 	return (
 		<CenteredScreen>
-			<Card className="w-full max-w-sm">
-				<form className="grid gap-4" onSubmit={handleSubmit}>
+			<Card className="w-full max-w-md">
+				<form className="grid gap-5" onSubmit={handleSubmit}>
 					<div>
-						<h1 className="text-2xl font-semibold">Вход</h1>
-						<p className="text-muted">Введение в программирование</p>
+						<h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">Вход</h1>
+						<p className="mt-1 text-muted">Введение в программирование</p>
 					</div>
 					<TextField
 						label="Логин"
@@ -52,7 +52,7 @@ function LoginPage() {
 						required
 					/>
 					{login.error && <ErrorText>{login.error.message}</ErrorText>}
-					<Button type="submit" disabled={login.isPending}>
+					<Button type="submit" disabled={login.isPending} className="mt-1">
 						{login.isPending ? "Входим…" : "Войти"}
 					</Button>
 				</form>

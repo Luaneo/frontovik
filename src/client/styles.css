@@ -1,55 +1,73 @@
 @import "tailwindcss";
 
 /*
- * Design tokens. Only these semantic colors exist (the default palette is switched off), so every
- * screen works in both light and dark themes: bg-canvas, bg-surface, text-fg, text-muted,
- * border-line, bg-accent / text-on-accent, text-danger, text-success, text-warning.
+ * Design tokens, from landing variant 4 (docs/design/variant-4.html) with new colors:
+ * thick ink outlines, hard offset "sticker" shadows, Unbounded for headings, Onest for text.
+ * Only these semantic colors exist (the default palette is switched off). Light theme only.
  */
 @theme {
 	--color-*: initial;
 	--color-white: #ffffff;
 	--color-black: #000000;
-	--color-canvas: #f6f7f9;
-	--color-surface: #ffffff;
-	--color-fg: #1d2430;
-	--color-muted: #5d6675;
-	--color-line: #dde1e7;
-	--color-accent: #2456d6;
+
+	--color-canvas: #e9e6fb; /* page background */
+	--color-canvas-deep: #d5d0f5; /* wells, inset shadows */
+	--color-surface: #fff8ea; /* cards */
+	--color-paper: #fffdf6; /* controls inside cards: buttons, inputs, options */
+	--color-ink: #1b1730; /* text, outlines and shadows */
+	--color-muted: #514b6b; /* secondary text */
+	--color-on-ink: #fff8ea; /* text on ink */
+	--color-on-ink-muted: #cfc9ea;
+	--color-accent: #6b5ce7; /* primary actions, links */
+	--color-accent-tint: #dad5fb;
 	--color-on-accent: #ffffff;
-	--color-danger: #b42318;
-	--color-success: #157347;
+	--color-amber: #ffb703; /* rewards: points, level bar, achievements, highlights */
+	--color-danger: #e5532d;
+	--color-danger-tint: #fad3c4;
+	/* 50–79% band in progress tables (text on light surfaces). */
 	--color-warning: #9a5b00;
+	--color-success: #1f9d63;
+	--color-success-tint: #cdefd9;
 
-	--radius-card: 10px;
-	--font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-}
+	--radius-tag: 10px;
+	--radius-control: 14px;
+	--radius-card: 18px;
 
-/* Dark theme: same token names, different values. Unlayered, so it wins over @theme. */
-@media (prefers-color-scheme: dark) {
-	:root {
-		--color-canvas: #12151b;
-		--color-surface: #1b2029;
-		--color-fg: #e6e9ef;
-		--color-muted: #9aa3b2;
-		--color-line: #2c333f;
-		--color-accent: #6d93ff;
-		--color-on-accent: #0d1220;
-		--color-danger: #ff8a80;
-		--color-success: #6fcf97;
-		--color-warning: #f2c46d;
-	}
+	/* Sticker shadows. Hover lifts by 1px (lift → lift-hover), active presses flat. */
+	--shadow-lift-sm: 3px 3px 0 var(--color-ink);
+	--shadow-lift: 4px 4px 0 var(--color-ink);
+	--shadow-lift-hover: 5px 5px 0 var(--color-ink);
+	--shadow-lift-lg: 6px 6px 0 var(--color-ink);
+	--shadow-lift-lg-hover: 8px 8px 0 var(--color-ink);
+	--inset-shadow-well: inset 4px 4px 0 var(--color-canvas-deep);
+
+	--font-display: "Unbounded Variable", "Arial Black", system-ui, sans-serif;
+	--font-sans: "Onest Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
 @layer base {
 	:root {
-		color-scheme: light dark;
+		color-scheme: light;
 	}
 
 	body {
-		@apply bg-canvas font-sans leading-normal text-fg;
+		@apply bg-canvas font-sans text-[1.0625rem] leading-[1.55] text-ink;
 	}
 
 	a {
-		@apply text-accent underline-offset-2 hover:underline;
+		@apply font-semibold text-accent underline-offset-3 hover:underline;
+	}
+
+	:focus-visible {
+		@apply outline-3 outline-offset-3 outline-ink;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		transition: none !important;
+		animation: none !important;
 	}
 }

@@ -2,28 +2,34 @@ import { Link, Outlet } from "@tanstack/react-router";
 import type { CurrentUser } from "../../shared/api.ts";
 import { ROLE_HOME, ROLE_LABELS } from "../../shared/roles.ts";
 import { useLogout } from "../auth.ts";
-import { Button } from "./ui.tsx";
+import { Button, Tag } from "./ui.tsx";
 
 /** Header + main area shared by every signed-in cabinet. Child routes render in the outlet. */
 export function AppShell({ user }: { user: CurrentUser }) {
 	const logout = useLogout();
 	return (
 		<div className="min-h-screen">
-			<header className="flex flex-wrap items-center justify-between gap-4 border-b border-line bg-surface px-6 py-3">
-				<Link to={ROLE_HOME[user.role]} className="font-semibold text-fg hover:no-underline">
+			<header className="mx-auto flex w-full max-w-295 flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 md:px-8">
+				<Link
+					to={ROLE_HOME[user.role]}
+					className="font-display text-[1.0625rem] font-extrabold tracking-[-0.01em] text-ink hover:no-underline"
+				>
 					Введение в программирование
 				</Link>
-				<div className="flex items-center gap-3">
-					<span>{user.fullName}</span>
-					<span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">
-						{ROLE_LABELS[user.role]}
-					</span>
-					<Button variant="ghost" disabled={logout.isPending} onClick={() => logout.mutate()}>
+				<div className="flex flex-wrap items-center gap-3">
+					<span className="font-semibold">{user.fullName}</span>
+					<Tag tone="accent">{ROLE_LABELS[user.role]}</Tag>
+					<Button
+						variant="secondary"
+						size="sm"
+						disabled={logout.isPending}
+						onClick={() => logout.mutate()}
+					>
 						Выйти
 					</Button>
 				</div>
 			</header>
-			<main className="mx-auto max-w-240 px-4 pt-6 pb-12">
+			<main className="mx-auto w-full max-w-295 px-4 pt-4 pb-16 md:px-8 md:pt-8">
 				<Outlet />
 			</main>
 		</div>

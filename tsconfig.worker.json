@@ -9,7 +9,7 @@
 		"src/shared",
 		"test",
 		"cloudflare.config.ts",
-		"scripts/local-d1-id.ts",
+		"scripts/d1-ids.ts",
 		".cloudflare/types"
 	]
 }

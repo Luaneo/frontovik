@@ -47,7 +47,7 @@ function Management() {
 						<td>{ROLE_LABELS[u.role]}</td>
 						<td>{u.active ? "Активен" : "Отключён"}</td>
 						<td>
-							<Button variant="ghost" onClick={() => setUser(u)}>
+							<Button variant="secondary" size="sm" onClick={() => setUser(u)}>
 								Изменить {u.login}
 							</Button>
 						</td>
@@ -70,7 +70,7 @@ function Management() {
 						<td>{g.name}</td>
 						<td>{g.studentIds.length}</td>
 						<td>
-							<Button variant="ghost" onClick={() => setGroup(g)}>
+							<Button variant="secondary" size="sm" onClick={() => setGroup(g)}>
 								Настроить {g.name}
 							</Button>
 						</td>
@@ -162,7 +162,7 @@ function UserEditor({ user, close }: { user: ManagedUser | null; close: () => vo
 					<Button type="submit" disabled={save.isPending}>
 						Сохранить пользователя
 					</Button>
-					<Button variant="ghost" onClick={close}>
+					<Button variant="secondary" onClick={close}>
 						Отмена
 					</Button>
 				</div>
@@ -269,7 +269,7 @@ function GroupEditor({
 					<Button type="submit" disabled={save.isPending}>
 						Сохранить группу
 					</Button>
-					<Button variant="ghost" onClick={close}>
+					<Button variant="secondary" onClick={close}>
 						Отмена
 					</Button>
 				</div>

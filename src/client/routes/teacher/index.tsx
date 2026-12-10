@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { PageTitle, SectionTitle, Table } from "../../components/ui.tsx";
+import { PageTitle, SectionTitle, Table, Tag } from "../../components/ui.tsx";
 import { teacherOverviewQuery } from "../../queries/teacher.ts";
 
 export const Route = createFileRoute("/teacher/")({
@@ -47,9 +47,11 @@ function TeacherHome() {
 			{ownedCourses.length === 0 ? (
 				<p className="text-muted">У вас пока нет своих курсов.</p>
 			) : (
-				<ul className="list-disc pl-5">
+				<ul className="flex flex-wrap gap-3 pr-1">
 					{ownedCourses.map((course) => (
-						<li key={course.id}>{course.title}</li>
+						<li key={course.id} className="odd:-rotate-1 even:rotate-1">
+							<Tag size="md">{course.title}</Tag>
+						</li>
 					))}
 				</ul>
 			)}

@@ -1,5 +1,5 @@
 /**
- * Demo data for local development and tests. Imported by the Worker test setup AND by
+ * Demo data for local development, tests and the public demo deploy. Imported by the Worker test setup AND by
  * scripts/db-setup.ts under plain Node, so it must stay runtime-agnostic (no D1 or Workers APIs).
  * Every statement is INSERT OR IGNORE, so seeding is idempotent.
  */
@@ -10,7 +10,7 @@ export interface SeedStatement {
 	params: (string | number)[];
 }
 
-/** Demo accounts. Local/dev only — production demo accounts are created in ticket 11. */
+/** Demo accounts. Also seeded into production, so testers can sign in with them. */
 export const DEMO_USERS = [
 	{
 		id: "usr_admin",

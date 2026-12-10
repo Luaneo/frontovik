@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AdminDashboard } from "../../components/admin-dashboard.tsx";
 import { dashboardQuery } from "../../queries/analytics.ts";
 import { ROLE_LABELS, ROLES } from "../../../shared/roles.ts";
-import { Card, PageTitle, SectionTitle, Table } from "../../components/ui.tsx";
+import { buttonClass, Card, PageTitle, SectionTitle, Table } from "../../components/ui.tsx";
 import { adminOverviewQuery } from "../../queries/admin.ts";
 
 export const Route = createFileRoute("/admin/")({
@@ -20,14 +20,16 @@ function AdminHome() {
 	return (
 		<>
 			<PageTitle>Администрирование</PageTitle>
-			<p className="mb-4">
-				<Link to="/admin/manage">Пользователи и группы</Link>
+			<p className="mb-6">
+				<Link to="/admin/manage" className={buttonClass({ variant: "secondary", size: "sm" })}>
+					Пользователи и группы
+				</Link>
 			</p>
-			<dl className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-4">
+			<dl className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-6 pr-2">
 				{ROLES.map((role) => (
 					<Card key={role}>
-						<dt className="text-sm text-muted">{ROLE_LABELS[role]}</dt>
-						<dd className="text-3xl font-semibold">{userCounts[role]}</dd>
+						<dt className="font-semibold text-muted">{ROLE_LABELS[role]}</dt>
+						<dd className="mt-1 font-display text-4xl font-extrabold">{userCounts[role]}</dd>
 					</Card>
 				))}
 			</dl>
