@@ -56,15 +56,21 @@ export async function teacherOwnsCourse(
 	return row !== null;
 }
 
-export async function teacherCanAccessGroup(
+/** The teacher teaches this group and the course is assigned to it: its results are theirs to see. */
+export async function teacherCanSeeGroupCourse(
 	db: D1Database,
 	teacherId: string,
 	groupId: string,
+	courseId: string,
 ): Promise<boolean> {
 	return (
 		(await db
-			.prepare("SELECT 1 AS ok FROM group_teachers WHERE group_id=? AND teacher_id=?")
-			.bind(groupId, teacherId)
+			.prepare(
+				`SELECT 1 AS ok FROM group_teachers gt
+				 JOIN group_courses gc ON gc.group_id = gt.group_id
+				 WHERE gt.group_id = ? AND gt.teacher_id = ? AND gc.course_id = ?`,
+			)
+			.bind(groupId, teacherId, courseId)
 			.first()) !== null
 	);
 }

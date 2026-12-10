@@ -80,6 +80,8 @@ export const studentRoutes = new Hono<AppEnv>()
 			payload: {},
 			idempotencyKey: `material_completed:${user.id}:${itemId}`,
 		});
+		// A studied material can complete a module: grant its rewards now, not at the next cabinet visit.
+		await gamification(c.env.DB, user.id);
 		return c.json<CompleteMaterialResponse>({ completed: true });
 	})
 	.get("/gamification", async (c) =>

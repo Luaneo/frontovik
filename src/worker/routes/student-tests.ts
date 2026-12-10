@@ -1,12 +1,13 @@
 /**
  * Taking tests (tickets #4–#6). A student starts an attempt (the questions are frozen into a
- * snapshot, and its end time is fixed from the time limit and deadline), answers, and submits once;
+ * snapshot, and the time limit starts; the test's deadline applies as it currently is), answers, and
+ * submits once;
  * the server grades it and records the test events. Correct answers leave the server only with the
  * detailed review, after grading.
  */
 import { Hono } from "hono";
 import { z } from "zod";
-import type { Answers, GradedQuestion, QuestionContent } from "../../shared/questions.ts";
+import type { Answers, GradedQuestion } from "../../shared/questions.ts";
 import { gradeAttempt, prepareForAttempt, toView } from "../../shared/questions.ts";
 import {
 	type AttemptResponse,
@@ -16,22 +17,28 @@ import {
 	type StudentAttempt,
 	type StudentTestResponse,
 	SUBMIT_GRACE_SECONDS,
+	type TestQuestion,
 	type TestSettings,
 } from "../../shared/tests.ts";
 import { studentReadableItem } from "../access.ts";
 import { recordEvent } from "../events.ts";
+import { gamification } from "../gamification.ts";
 import { conflict, forbidden, HttpError, notFound, readJson } from "../http.ts";
 import { currentUser, requireRole } from "../middleware.ts";
 import { QUESTION_SCHEMAS } from "../questions.ts";
+import {
+	NO_SETTINGS,
+	parseQuestion,
+	SETTINGS_COLUMNS,
+	type SettingsRow,
+	toSettings,
+} from "../tests.ts";
 import type { AppEnv } from "../types.ts";
-import { parseQuestion, type SettingsRow, toSettings } from "./teacher-tests.ts";
 
 /** What an attempt freezes when it starts. Stored as JSON in attempts.snapshot. */
 interface Snapshot {
 	passPercent: number;
-	questions: Array<
-		QuestionContent & { id: string; prompt: string; explanation: string; points: number }
-	>;
+	questions: TestQuestion[];
 }
 
 interface AttemptRow {
@@ -46,8 +53,11 @@ interface AttemptRow {
 	passed: number | null;
 	started_at: string;
 	submitted_at: string | null;
+	/** The end by the time limit, fixed at start (null: no limit). */
 	ends_at: string | null;
 	expired: number;
+	/** The test's current deadline: moving it also moves open attempts' end. */
+	deadline: string | null;
 	title: string;
 	course_id: string;
 	/** The test's current setting: the detailed review can be switched on after the fact. */
@@ -66,7 +76,8 @@ async function readableTest(db: D1Database, studentId: string, itemId: string) {
 	return item;
 }
 
-const ATTEMPT_SELECT = `SELECT a.*, i.title, m.course_id, COALESCE(t.show_review, 0) AS show_review
+const ATTEMPT_SELECT = `SELECT a.*, i.title, m.course_id, COALESCE(t.show_review, 0) AS show_review,
+		t.deadline
 	FROM attempts a JOIN items i ON i.id = a.item_id JOIN modules m ON m.id = i.module_id
 	LEFT JOIN tests t ON t.item_id = a.item_id`;
 
@@ -82,12 +93,37 @@ async function ownAttempt(db: D1Database, studentId: string, attemptId: string) 
 	return row;
 }
 
-/** Past its end plus the grace period: answers can no longer be accepted. */
-function overdue(row: Pick<AttemptRow, "ends_at" | "submitted_at">, now: number): boolean {
+type AttemptTimes = Pick<AttemptRow, "ends_at" | "deadline" | "started_at" | "submitted_at">;
+
+/** When the attempt ends: at its time limit or the test's deadline, whichever is first; or never. */
+function endOf(row: AttemptTimes): string | null {
+	const ends = [row.ends_at, row.deadline].flatMap((t) => (t === null ? [] : [Date.parse(t)]));
+	return ends.length === 0 ? null : new Date(Math.min(...ends)).toISOString();
+}
+
+/** Open, and past its end plus the grace period: answers can no longer be accepted. */
+function overdue(row: AttemptTimes, now: number): boolean {
+	const end = endOf(row);
 	return (
-		row.submitted_at === null &&
-		row.ends_at !== null &&
-		now > Date.parse(row.ends_at) + SUBMIT_GRACE_SECONDS * 1000
+		row.submitted_at === null && end !== null && now > Date.parse(end) + SUBMIT_GRACE_SECONDS * 1000
+	);
+}
+
+/**
+ * Closes an overdue attempt as expired, without answers, at its end time (or at its start, when
+ * the teacher moved the deadline to before it).
+ */
+function expire(db: D1Database, studentId: string, row: AttemptRow) {
+	const closedAt = Math.max(Date.parse(endOf(row)!), Date.parse(row.started_at));
+	return finish(
+		db,
+		studentId,
+		row,
+		{},
+		{
+			submittedAt: new Date(closedAt).toISOString(),
+			expired: true,
+		},
 	);
 }
 
@@ -138,7 +174,7 @@ function toStudentAttempt(row: AttemptRow, now: number): StudentAttempt {
 		maxScore: row.max_score,
 		startedAt: row.started_at,
 		submittedAt: row.submitted_at,
-		endsAt: row.ends_at,
+		endsAt: endOf(row),
 		serverNow: new Date(now).toISOString(),
 		// Only the student's view of each question: no correct answer, no explanation.
 		questions: snapshot.questions.map((q) => ({
@@ -264,14 +300,12 @@ async function closeOverdue(db: D1Database, studentId: string, itemId: string, n
 	const { results } = await db
 		.prepare(
 			`${ATTEMPT_SELECT} WHERE a.item_id = ? AND a.student_id = ?
-			 AND a.submitted_at IS NULL AND a.ends_at IS NOT NULL`,
+			 AND a.submitted_at IS NULL AND (a.ends_at IS NOT NULL OR t.deadline IS NOT NULL)`,
 		)
 		.bind(itemId, studentId)
 		.all<AttemptRow>();
 	for (const row of results) {
-		if (overdue(row, now)) {
-			await finish(db, studentId, row, {}, { submittedAt: row.ends_at!, expired: true });
-		}
+		if (overdue(row, now)) await expire(db, studentId, row);
 	}
 }
 
@@ -302,7 +336,7 @@ export const studentTestRoutes = new Hono<AppEnv>()
 			db
 				.prepare(
 					`SELECT i.title, COALESCE(t.pass_percent, ?2) AS pass_percent,
-						t.deadline, t.time_limit_minutes, t.max_attempts, COALESCE(t.show_review, 0) AS show_review,
+						${SETTINGS_COLUMNS},
 						(SELECT count(*) FROM test_questions tq WHERE tq.item_id = i.id) AS question_count,
 						(SELECT COALESCE(SUM(points), 0) FROM test_questions tq WHERE tq.item_id = i.id)
 							AS max_score
@@ -371,10 +405,7 @@ export const studentTestRoutes = new Hono<AppEnv>()
 		if (!open) {
 			const [settingsRow, questions, used] = await db.batch([
 				db
-					.prepare(
-						`SELECT pass_percent, deadline, time_limit_minutes, max_attempts, show_review
-						 FROM tests WHERE item_id = ?`,
-					)
+					.prepare(`SELECT t.pass_percent, ${SETTINGS_COLUMNS} FROM tests t WHERE t.item_id = ?`)
 					.bind(itemId),
 				db
 					.prepare(
@@ -390,9 +421,7 @@ export const studentTestRoutes = new Hono<AppEnv>()
 			const stored = settingsRow?.results[0] as
 				| (SettingsRow & { pass_percent: number })
 				| undefined;
-			const settings = toSettings(
-				stored ?? { deadline: null, time_limit_minutes: null, max_attempts: null, show_review: 0 },
-			);
+			const settings = toSettings(stored ?? NO_SETTINGS);
 			const attemptsUsed = (used?.results[0] as { n: number } | undefined)?.n ?? 0;
 			const blocker = startBlocker(settings, attemptsUsed, now);
 			if (blocker) throw forbidden(blocker);
@@ -408,12 +437,11 @@ export const studentTestRoutes = new Hono<AppEnv>()
 				),
 			};
 			const maxScore = snapshot.questions.reduce((sum, q) => sum + q.points, 0);
-			// The attempt ends at the time limit or the deadline, whichever comes first.
-			const ends = [
-				settings.timeLimitMinutes === null ? null : now + settings.timeLimitMinutes * 60_000,
-				settings.deadline === null ? null : Date.parse(settings.deadline),
-			].filter((t): t is number => t !== null);
-			const endsAt = ends.length ? new Date(Math.min(...ends)).toISOString() : null;
+			// The time limit is fixed now; the deadline is read live (see endOf).
+			const endsAt =
+				settings.timeLimitMinutes === null
+					? null
+					: new Date(now + settings.timeLimitMinutes * 60_000).toISOString();
 			// The partial unique index allows one open attempt: a concurrent start just loses the race.
 			await db
 				.prepare(
@@ -452,10 +480,7 @@ export const studentTestRoutes = new Hono<AppEnv>()
 		const user = currentUser(c);
 		const now = Date.now();
 		let row = await ownAttempt(c.env.DB, user.id, c.req.param("attemptId"));
-		if (overdue(row, now)) {
-			row = (await finish(c.env.DB, user.id, row, {}, { submittedAt: row.ends_at!, expired: true }))
-				.row;
-		}
+		if (overdue(row, now)) row = (await expire(c.env.DB, user.id, row)).row;
 		return c.json<AttemptResponse>({ attempt: toStudentAttempt(row, now) });
 	})
 	/**
@@ -475,7 +500,7 @@ export const studentTestRoutes = new Hono<AppEnv>()
 			throw conflict(ALREADY_SUBMITTED);
 		}
 		if (overdue(row, now)) {
-			await finish(db, user.id, row, {}, { submittedAt: row.ends_at!, expired: true });
+			await expire(db, user.id, row);
 			throw conflict(TIME_IS_UP);
 		}
 		const snapshot = JSON.parse(row.snapshot) as Snapshot;
@@ -486,5 +511,7 @@ export const studentTestRoutes = new Hono<AppEnv>()
 		});
 		// Lost a race with a parallel submit of the same attempt: that one counts.
 		if (!closed) throw conflict(ALREADY_SUBMITTED);
+		// Points and achievements are granted when they are earned, not at the next cabinet visit.
+		await gamification(db, user.id);
 		return c.json<AttemptResponse>({ attempt: toStudentAttempt(graded, now) });
 	});

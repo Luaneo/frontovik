@@ -59,12 +59,10 @@ export function QuizCard({
 				}}
 			>
 				<CardHeader>
-					<p className="font-display text-[0.9375rem] font-bold">
+					<p className="font-display text-note font-bold">
 						Вопрос {index + 1} из {questions.length}
 					</p>
-					<p className="text-[0.9375rem] text-on-ink-muted">
-						{QUESTION_TYPE_LABELS[question.type]}
-					</p>
+					<p className="text-note text-on-ink-muted">{QUESTION_TYPE_LABELS[question.type]}</p>
 				</CardHeader>
 				<div className="flex min-h-96 flex-col">
 					<div className="mb-5">
@@ -76,10 +74,7 @@ export function QuizCard({
 						/>
 					</div>
 					<div className="mb-5" key={question.id}>
-						<div
-							id={promptId}
-							className="font-display text-[1.1875rem] leading-[1.3] font-semibold"
-						>
+						<div id={promptId} className="font-display text-prompt leading-[1.3] font-semibold">
 							<Markdown>{question.prompt}</Markdown>
 						</div>
 						<p className="mt-1 text-sm text-muted">{points(question.points)}</p>
@@ -93,7 +88,7 @@ export function QuizCard({
 					/>
 					<div className="mt-auto grid gap-3 pt-6">
 						{last && missing.length > 0 && (
-							<p className="text-[0.9375rem] text-muted">
+							<p className="text-note text-muted">
 								Без ответа {missing.length === 1 ? "вопрос" : "вопросы"} {missing.join(", ")}. Их
 								можно отправить пустыми, но баллов за них не будет.
 							</p>
@@ -122,8 +117,8 @@ export function QuizCard({
 export function Score({ label, value }: { label: string; value: ReactNode }) {
 	return (
 		<p>
-			<span className="block text-[0.9375rem] text-muted">{label}</span>
-			<strong className="block font-display text-[2.5rem] leading-[1.15] font-extrabold tracking-[-0.02em]">
+			<span className="block text-note text-muted">{label}</span>
+			<strong className="block font-display text-score leading-[1.15] font-extrabold tracking-[-0.02em]">
 				{value}
 			</strong>
 		</p>
@@ -165,14 +160,14 @@ export function AnswersReview({
 					<li
 						key={question.id}
 						className={cx(
-							"grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-tag px-3.5 py-3 text-[0.9375rem] leading-[1.45]",
+							"grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-tag px-3.5 py-3 text-note leading-[1.45]",
 							ok ? "bg-success-tint" : "bg-danger-tint",
 						)}
 					>
 						<span
 							aria-hidden
 							className={cx(
-								"mt-0.5 grid size-6.5 place-items-center rounded-full border-2 border-ink text-sm font-bold text-white",
+								"mt-0.5 grid size-6.5 place-items-center rounded-full border-2 border-ink text-sm font-bold text-paper",
 								ok ? "bg-success" : "bg-danger",
 							)}
 						>

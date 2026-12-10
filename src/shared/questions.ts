@@ -143,7 +143,21 @@ export const QUESTION_KINDS: { [T in QuestionType]: QuestionKind<T> } = {
 		},
 	},
 	matching: {
-		forAttempt: (data, random) => ({ ...data, right: shuffled(data.right, random) }),
+		// Shuffles the right column and renames its items by their new position. Authored ids often
+		// mirror the left column (l1 → r1), and the student's view carries the ids, so keeping them
+		// would give the pairs away.
+		forAttempt: (data, random) => {
+			const order = shuffled(data.right, random);
+			const ids = new Map(order.map((item, index) => [item.id, `m${index + 1}`]));
+			return {
+				left: data.left,
+				right: order.map((item) => ({ ...item, id: ids.get(item.id)! })),
+				correctPairs: data.correctPairs.map((pair) => ({
+					leftId: pair.leftId,
+					rightId: ids.get(pair.rightId)!,
+				})),
+			};
+		},
 		toView: ({ left, right }) => ({ left, right }),
 		isAnswered: (answer) => Object.values(answer ?? {}).some(Boolean),
 		// Partial credit: the share of left items matched correctly.

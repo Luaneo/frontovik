@@ -18,6 +18,7 @@ import {
 	ErrorText,
 	PageTitle,
 	SectionTitle,
+	SelectField,
 	Tag,
 	TextArea,
 } from "../../../../components/ui.tsx";
@@ -221,20 +222,17 @@ function QuestionForm({
 				onSubmit({ ...content, prompt, explanation });
 			}}
 		>
-			<label className="grid gap-1.5 font-semibold">
-				<span>Тип вопроса</span>
-				<select
-					className="w-full rounded-control border-3 border-ink bg-paper px-4 py-3 font-medium"
-					value={content.type}
-					onChange={(event) => setContent(emptyQuestion(event.target.value as QuestionType))}
-				>
-					{QUESTION_TYPES.map((type) => (
-						<option key={type} value={type}>
-							{QUESTION_TYPE_LABELS[type]}
-						</option>
-					))}
-				</select>
-			</label>
+			<SelectField
+				label="Тип вопроса"
+				value={content.type}
+				onChange={(event) => setContent(emptyQuestion(event.target.value as QuestionType))}
+			>
+				{QUESTION_TYPES.map((type) => (
+					<option key={type} value={type}>
+						{QUESTION_TYPE_LABELS[type]}
+					</option>
+				))}
+			</SelectField>
 			<TextArea
 				label="Текст вопроса (Markdown)"
 				rows={3}

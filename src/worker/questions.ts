@@ -93,3 +93,19 @@ export const questionInput = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("text_answer"), data: QUESTION_SCHEMAS.text_answer.data, ...common }),
 	z.object({ type: z.literal("matching"), data: QUESTION_SCHEMAS.matching.data, ...common }),
 ]);
+
+/**
+ * Prompts of bank questions by id. Lane A's interface for statistics (Lane B reads events, whose
+ * `test_graded` payload carries only question ids, and must not query the questions table).
+ */
+export async function questionPrompts(
+	db: D1Database,
+	ids: readonly string[],
+): Promise<Map<string, string>> {
+	if (ids.length === 0) return new Map();
+	const { results } = await db
+		.prepare("SELECT id, prompt FROM questions WHERE id IN (SELECT value FROM json_each(?))")
+		.bind(JSON.stringify(ids))
+		.all<{ id: string; prompt: string }>();
+	return new Map(results.map((row) => [row.id, row.prompt]));
+}

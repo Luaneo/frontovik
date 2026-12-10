@@ -50,3 +50,6 @@ export interface CsvConfirmResponse {
 export interface CsvDownloadResponse {
 	csv: string;
 }
+
+/** The largest CSV file the student import accepts, in bytes. */
+export const MAX_CSV_BYTES = 200_000;

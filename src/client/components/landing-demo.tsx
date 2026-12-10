@@ -11,11 +11,10 @@ import {
 	type Answer,
 	type Answers,
 	gradeAttempt,
-	type QuestionContent,
 	type QuestionType,
 	toView,
 } from "../../shared/questions.ts";
-import { type AttemptResult, DEFAULT_PASS_PERCENT } from "../../shared/tests.ts";
+import { type AttemptResult, DEFAULT_PASS_PERCENT, type TestQuestion } from "../../shared/tests.ts";
 import { AchievementBadge, AchievementList, LevelBar } from "./gamification.tsx";
 import { AnswersReview, QuizCard, type QuizQuestion, Score } from "./quiz.tsx";
 import { formatScore } from "./tests.tsx";
@@ -26,14 +25,7 @@ import { Button, buttonClass, Card, CardHeader } from "./ui.tsx";
  * gradeAttempt() the server uses, with points, level and achievements by the course's rules.
  * Nothing is sent to the server.
  */
-type DemoQuestion = QuestionContent & {
-	id: string;
-	prompt: string;
-	points: number;
-	explanation: string;
-};
-
-const DEMO_QUESTIONS: DemoQuestion[] = [
+const DEMO_QUESTIONS: TestQuestion[] = [
 	{
 		id: "demo-byte",
 		type: "single_choice",
@@ -180,10 +172,10 @@ export function DemoHero() {
 	return (
 		<div className="grid gap-7 pt-5 pb-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,33.75rem)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-16 lg:gap-y-10 lg:pt-10 lg:pb-20">
 			<div className="lg:col-start-1 lg:row-start-1">
-				<h1 className="font-display text-[clamp(1.875rem,8.4vw,3.5rem)] leading-[1.08] font-extrabold tracking-[-0.02em] text-balance lg:text-[clamp(2.25rem,3.6vw,3.5rem)]">
+				<h1 className="font-display text-hero leading-[1.08] font-extrabold tracking-[-0.02em] text-balance lg:text-hero-wide">
 					Проверьте себя до первой пары
 				</h1>
-				<p className="mt-4 max-w-136 sm:text-[1.1875rem] sm:leading-normal">
+				<p className="mt-4 max-w-136 sm:text-prompt sm:leading-normal">
 					Это пробный тест из четырёх вопросов, по одному каждого типа из курса «Введение в
 					программирование». Баллы, уровни и достижения устроены так же, как в курсе.
 				</p>
@@ -216,7 +208,7 @@ export function DemoHero() {
 						onSubmit={() => update({ ...state, submitted: true })}
 					/>
 				)}
-				<p className="mt-4 text-[0.9375rem] text-muted">
+				<p className="mt-4 text-note text-muted">
 					Ответы сохраняются в браузере: обновите страницу, они останутся. На сервер ничего не
 					отправляется.
 				</p>
@@ -232,7 +224,7 @@ export function DemoHero() {
 						<span
 							role="img"
 							aria-label="Талисман курса, программист в каске"
-							className="size-18 shrink-0 rounded-full border-3 border-ink bg-black bg-[url(/favicon.jpg)] bg-size-[215%_auto] bg-position-[42%_3%] bg-no-repeat shadow-lift"
+							className="size-18 shrink-0 rounded-full border-3 border-ink bg-ink bg-[url(/favicon.jpg)] bg-size-[215%_auto] bg-position-[42%_3%] bg-no-repeat shadow-lift"
 						/>
 					}
 				/>
@@ -302,8 +294,8 @@ function DemoResult({
 				<div className="flex flex-wrap items-start gap-x-10 gap-y-4">
 					<Score label="Оценка за тест" value={formatScore(result)} />
 					<p>
-						<span className="mb-1 block text-[0.9375rem] text-muted">Игровые баллы</span>
-						<strong className="inline-block -rotate-3 rounded-tag border-3 border-ink bg-amber px-3 pt-1 pb-1.25 font-display text-[1.75rem] leading-[1.1] font-extrabold shadow-lift">
+						<span className="mb-1 block text-note text-muted">Игровые баллы</span>
+						<strong className="inline-block -rotate-3 rounded-tag border-3 border-ink bg-amber px-3 pt-1 pb-1.25 font-display text-sticker leading-[1.1] font-extrabold shadow-lift">
 							+{points}
 						</strong>
 					</p>
@@ -334,7 +326,7 @@ function DemoResult({
 						Войти
 					</Link>
 				</div>
-				<p className="mt-4 text-[0.9375rem] text-muted">
+				<p className="mt-4 text-note text-muted">
 					Регистрации нет. Учётную запись создаёт администратор курса.
 				</p>
 			</section>

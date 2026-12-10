@@ -42,8 +42,11 @@ export interface QuestionStatistic {
 	itemId: string;
 	testTitle: string;
 	questionId: string;
+	/** The question's text (Markdown as typed), or null if it was deleted from the bank. */
+	prompt: string | null;
 	responses: number;
 	correctPercent: number;
+	/** The lowest share of correct answers in the group, if below 100%. */
 	hardest: boolean;
 }
 export interface TestSummary {

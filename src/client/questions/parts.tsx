@@ -27,7 +27,7 @@ export function OptionCard({
 			/>
 			<span
 				className={cx(
-					"flex min-h-16 items-center gap-3 rounded-control border-3 border-ink bg-paper px-3.5 py-3 font-display text-[1.0625rem] leading-[1.2] font-bold shadow-lift transition-[translate,box-shadow,background-color,color] duration-75 ease-out",
+					"flex min-h-16 items-center gap-3 rounded-control border-3 border-ink bg-paper px-3.5 py-3 font-display text-body leading-[1.2] font-bold shadow-lift transition-[translate,box-shadow,background-color,color] duration-75 ease-out",
 					"peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ink",
 					"peer-[:hover:not(:checked)]:-translate-px peer-[:hover:not(:checked)]:shadow-lift-hover",
 					"peer-checked:translate-1 peer-checked:bg-ink peer-checked:text-on-ink peer-checked:shadow-none",
@@ -118,7 +118,7 @@ export function StepDots({
 							aria-label={`Вопрос ${index + 1}${done ? ", есть ответ" : ""}`}
 							onClick={() => onSelect(index)}
 							className={cx(
-								"size-9.5 cursor-pointer rounded-full border-3 border-ink font-display text-[0.8125rem] leading-none font-bold transition-colors",
+								"size-9.5 cursor-pointer rounded-full border-3 border-ink font-display text-step leading-none font-bold transition-colors",
 								here ? "bg-ink" : done ? "bg-amber" : "bg-paper",
 								here ? (done ? "text-amber" : "text-on-ink") : "text-ink",
 							)}

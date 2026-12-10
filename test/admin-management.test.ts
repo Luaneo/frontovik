@@ -86,7 +86,7 @@ it("creates, edits and disables an account; sessions end and history remains", a
 				body: { ...userBody, login: userBody.login.toUpperCase() },
 			})
 		).status,
-	).toBe(400);
+	).toBe(409);
 });
 it("protects the last active admin from deactivation and demotion", async () => {
 	for (const body of [
@@ -95,7 +95,7 @@ it("protects the last active admin from deactivation and demotion", async () => 
 	])
 		expect(
 			(await apiRequest("/admin/users/usr_admin", { cookie: admin, method: "PATCH", body })).status,
-		).toBe(400);
+		).toBe(409);
 });
 it("assigns and removes groups, students, teachers and courses with immediate access changes", async () => {
 	await createUser("assignment_student", "student");
@@ -183,7 +183,7 @@ it("imports semicolon and comma UTF-8 files only after confirmation and download
 		expect(
 			(await apiRequest(`/admin/imports/${preview.id}/confirm`, { cookie: admin, method: "POST" }))
 				.status,
-		).toBe(400);
+		).toBe(409);
 		const downloaded = await apiRequest(`/admin/imports/${preview.id}/download`, {
 			cookie: admin,
 			method: "POST",
@@ -211,7 +211,7 @@ it("revalidates uniqueness at confirmation and rolls back an entire conflicting 
 	expect(
 		(await apiRequest(`/admin/imports/${preview.id}/confirm`, { cookie: admin, method: "POST" }))
 			.status,
-	).toBe(400);
+	).toBe(409);
 	expect(
 		await env.DB.prepare("SELECT id FROM users WHERE login='conflict_first'").first(),
 	).toBeNull();
@@ -244,7 +244,7 @@ it("serializes concurrent confirmation and credential downloads", async () => {
 	const confirms = await Promise.all(
 		[0, 1].map(() => apiRequest(`/admin/imports/${id}/confirm`, { cookie: admin, method: "POST" })),
 	);
-	expect(confirms.map((r) => r.status).sort()).toEqual([200, 400]);
+	expect(confirms.map((r) => r.status).sort()).toEqual([200, 409]);
 	const count = await env.DB.prepare(
 		"SELECT count(*) AS total FROM users WHERE login='concurrent_import'",
 	).first<{ total: number }>();

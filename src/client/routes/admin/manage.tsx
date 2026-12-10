@@ -10,14 +10,17 @@ import type {
 	CsvConfirmResponse,
 	CsvDownloadResponse,
 } from "../../../shared/admin.ts";
+import { MAX_CSV_BYTES } from "../../../shared/admin.ts";
 import { ROLES, ROLE_LABELS, type Role } from "../../../shared/roles.ts";
 import { api } from "../../api.ts";
 import {
 	Button,
 	Card,
+	Checkbox,
 	ErrorText,
 	PageTitle,
 	SectionTitle,
+	SelectField,
 	Table,
 	TextField,
 } from "../../components/ui.tsx";
@@ -92,12 +95,12 @@ function UserEditor({ user, close }: { user: ManagedUser | null; close: () => vo
 	const [password, setPassword] = useState("");
 	const save = useMutation({
 		mutationFn: () =>
-			api(user ? `/admin/users/${user.id}` : "/admin/users", {
+			api(user ? `/admin/users/${encodeURIComponent(user.id)}` : "/admin/users", {
 				method: user ? "PATCH" : "POST",
 				body: { ...form, ...(password ? { password } : {}) },
 			}),
 		onSuccess: async () => {
-			await client.invalidateQueries();
+			await client.invalidateQueries({ queryKey: ["admin"] });
 			close();
 		},
 	});
@@ -126,27 +129,22 @@ function UserEditor({ user, close }: { user: ManagedUser | null; close: () => vo
 					value={form.fullName}
 					onChange={(e) => setForm({ ...form, fullName: e.target.value })}
 				/>
-				<label>
-					Роль{" "}
-					<select
-						value={form.role}
-						onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
-					>
-						{ROLES.map((r) => (
-							<option key={r} value={r}>
-								{ROLE_LABELS[r]}
-							</option>
-						))}
-					</select>
-				</label>
-				<label>
-					<input
-						type="checkbox"
-						checked={form.active}
-						onChange={(e) => setForm({ ...form, active: e.target.checked })}
-					/>{" "}
-					Учётная запись активна
-				</label>
+				<SelectField
+					label="Роль"
+					value={form.role}
+					onChange={(e) => setForm({ ...form, role: e.target.value as Role })}
+				>
+					{ROLES.map((r) => (
+						<option key={r} value={r}>
+							{ROLE_LABELS[r]}
+						</option>
+					))}
+				</SelectField>
+				<Checkbox
+					label="Учётная запись активна"
+					checked={form.active}
+					onChange={(e) => setForm({ ...form, active: e.target.checked })}
+				/>
 				<TextField
 					label={user ? "Новый пароль (пусто — оставить прежний)" : "Пароль"}
 					type="password"
@@ -186,19 +184,25 @@ function GroupEditor({
 		[courses, setCourses] = useState(group?.courseIds ?? []);
 	const save = useMutation({
 		mutationFn: () =>
-			api(group ? `/admin/groups/${group.id}` : "/admin/groups", {
+			api(group ? `/admin/groups/${encodeURIComponent(group.id)}` : "/admin/groups", {
 				method: group ? "PUT" : "POST",
 				body: group
 					? { name, studentIds: students, teacherIds: teachers, courseIds: courses }
 					: { name },
 			}),
 		onSuccess: async () => {
-			await client.invalidateQueries();
+			await client.invalidateQueries({ queryKey: ["admin"] });
 			close();
 		},
 	});
-	const toggle = (values: string[], id: string, checked: boolean) =>
-		checked ? [...values, id] : values.filter((v) => v !== id);
+	// Disabled accounts stay listed while selected, so they can be removed from the group.
+	const members = (role: "student" | "teacher", selected: string[]) =>
+		data.users
+			.filter((u) => u.role === role && (u.active || selected.includes(u.id)))
+			.map((u) => ({
+				id: u.id,
+				label: u.active ? u.fullName : `${u.fullName} (отключён — снимите выбор)`,
+			}));
 	return (
 		<Card className="my-4">
 			<form
@@ -217,51 +221,24 @@ function GroupEditor({
 				/>
 				{group && (
 					<>
-						<fieldset>
-							<legend>Студенты (выбор переносит из прежней группы)</legend>
-							{data.users
-								.filter((u) => u.role === "student" && (u.active || students.includes(u.id)))
-								.map((u) => (
-									<label className="block" key={u.id}>
-										<input
-											type="checkbox"
-											checked={students.includes(u.id)}
-											onChange={(e) => setStudents(toggle(students, u.id, e.target.checked))}
-										/>{" "}
-										{u.fullName}
-										{!u.active ? " (отключён — снимите выбор)" : ""}
-									</label>
-								))}
-						</fieldset>
-						<fieldset>
-							<legend>Преподаватели</legend>
-							{data.users
-								.filter((u) => u.role === "teacher" && (u.active || teachers.includes(u.id)))
-								.map((u) => (
-									<label className="block" key={u.id}>
-										<input
-											type="checkbox"
-											checked={teachers.includes(u.id)}
-											onChange={(e) => setTeachers(toggle(teachers, u.id, e.target.checked))}
-										/>{" "}
-										{u.fullName}
-										{!u.active ? " (отключён — снимите выбор)" : ""}
-									</label>
-								))}
-						</fieldset>
-						<fieldset>
-							<legend>Курсы</legend>
-							{data.courses.map((c) => (
-								<label className="block" key={c.id}>
-									<input
-										type="checkbox"
-										checked={courses.includes(c.id)}
-										onChange={(e) => setCourses(toggle(courses, c.id, e.target.checked))}
-									/>{" "}
-									{c.title}
-								</label>
-							))}
-						</fieldset>
+						<CheckboxGroup
+							legend="Студенты (выбор переносит из прежней группы)"
+							options={members("student", students)}
+							selected={students}
+							onChange={setStudents}
+						/>
+						<CheckboxGroup
+							legend="Преподаватели"
+							options={members("teacher", teachers)}
+							selected={teachers}
+							onChange={setTeachers}
+						/>
+						<CheckboxGroup
+							legend="Курсы"
+							options={data.courses.map((c) => ({ id: c.id, label: c.title }))}
+							selected={courses}
+							onChange={setCourses}
+						/>
 					</>
 				)}
 				{save.error && <ErrorText>{save.error.message}</ErrorText>}
@@ -277,6 +254,38 @@ function GroupEditor({
 		</Card>
 	);
 }
+function CheckboxGroup({
+	legend,
+	options,
+	selected,
+	onChange,
+}: {
+	legend: string;
+	options: { id: string; label: string }[];
+	selected: string[];
+	onChange: (selected: string[]) => void;
+}) {
+	return (
+		<fieldset className="grid gap-2">
+			<legend className="mb-1 font-semibold">{legend}</legend>
+			{options.map((option) => (
+				<Checkbox
+					key={option.id}
+					label={option.label}
+					checked={selected.includes(option.id)}
+					onChange={(e) =>
+						onChange(
+							e.target.checked
+								? [...selected, option.id]
+								: selected.filter((id) => id !== option.id),
+						)
+					}
+				/>
+			))}
+		</fieldset>
+	);
+}
+
 function CsvImport({ groups }: { groups: ManagedGroup[] }) {
 	const client = useQueryClient();
 	const [groupId, setGroupId] = useState(groups[0]?.id ?? "");
@@ -284,19 +293,23 @@ function CsvImport({ groups }: { groups: ManagedGroup[] }) {
 	const [fileError, setFileError] = useState("");
 	const preview = useMutation({
 		mutationFn: () =>
-			api<CsvPreviewResponse>(`/admin/groups/${groupId}/import/preview`, {
+			api<CsvPreviewResponse>(`/admin/groups/${encodeURIComponent(groupId)}/import/preview`, {
 				method: "POST",
 				body: { csv },
 			}),
 	});
 	const confirm = useMutation({
 		mutationFn: (id: string) =>
-			api<CsvConfirmResponse>(`/admin/imports/${id}/confirm`, { method: "POST" }),
-		onSuccess: () => client.invalidateQueries(),
+			api<CsvConfirmResponse>(`/admin/imports/${encodeURIComponent(id)}/confirm`, {
+				method: "POST",
+			}),
+		onSuccess: () => client.invalidateQueries({ queryKey: ["admin"] }),
 	});
 	const download = useMutation({
 		mutationFn: (id: string) =>
-			api<CsvDownloadResponse>(`/admin/imports/${id}/download`, { method: "POST" }),
+			api<CsvDownloadResponse>(`/admin/imports/${encodeURIComponent(id)}/download`, {
+				method: "POST",
+			}),
 		onSuccess: ({ csv: content }) => {
 			const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
 			const a = document.createElement("a");
@@ -317,23 +330,21 @@ function CsvImport({ groups }: { groups: ManagedGroup[] }) {
 				UTF-8 CSV с заголовком login,fullName. Допустимы запятая и точка с запятой; максимум 200
 				строк. После подтверждения скачайте пароли один раз в течение часа.
 			</p>
-			<label>
-				Группа для импорта{" "}
-				<select
-					disabled={preview.isPending || confirm.isPending || download.isPending}
-					value={groupId}
-					onChange={(e) => {
-						setGroupId(e.target.value);
-						reset();
-					}}
-				>
-					{groups.map((g) => (
-						<option value={g.id} key={g.id}>
-							{g.name}
-						</option>
-					))}
-				</select>
-			</label>
+			<SelectField
+				label="Группа для импорта"
+				disabled={preview.isPending || confirm.isPending || download.isPending}
+				value={groupId}
+				onChange={(e) => {
+					setGroupId(e.target.value);
+					reset();
+				}}
+			>
+				{groups.map((g) => (
+					<option value={g.id} key={g.id}>
+						{g.name}
+					</option>
+				))}
+			</SelectField>
 			<TextField
 				label="Файл CSV"
 				type="file"
@@ -345,7 +356,7 @@ function CsvImport({ groups }: { groups: ManagedGroup[] }) {
 					setFileError("");
 					const file = e.target.files?.[0];
 					if (!file) return;
-					if (file.size > 200000) {
+					if (file.size > MAX_CSV_BYTES) {
 						setFileError("Файл слишком большой (максимум 200 КБ)");
 						return;
 					}

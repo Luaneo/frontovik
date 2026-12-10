@@ -14,7 +14,6 @@ import {
 	type MoveDirection,
 	type UploadFileResponse,
 } from "../../shared/materials.ts";
-import { teacherOwnedItem, teacherOwnedModule, teacherOwnsCourse } from "../access.ts";
 import { loadCourseOutline, toCourseSummary } from "../db/outline.ts";
 import {
 	deleteFileBytes,
@@ -24,8 +23,12 @@ import {
 	putFileBytes,
 	toMaterialFile,
 } from "../files.ts";
+import { activityExists } from "../events.ts";
 import { conflict, HttpError, notFound, readJson } from "../http.ts";
 import { currentUser, requireRole } from "../middleware.ts";
+import { teacherOwnedItem } from "../access.ts";
+import { insertDraftItem, ownedCourse, ownedItem, ownedModule } from "../authoring.ts";
+import { assertTestHasQuestions } from "../tests.ts";
 import type { AppEnv } from "../types.ts";
 
 const title = z.string().trim().min(1).max(200);
@@ -43,58 +46,11 @@ const groupsBody = z.object({ groupIds: z.array(z.string()).max(200) });
 const STUDIED_MESSAGE =
 	"Студенты уже занимались по этому материалу, поэтому удалить его нельзя. Снимите его с публикации.";
 
-export async function ownedCourse(
-	db: D1Database,
-	teacherId: string,
-	courseId: string,
-): Promise<void> {
-	if (!(await teacherOwnsCourse(db, teacherId, courseId))) throw notFound("Курс не найден");
-}
-
-export async function ownedModule(db: D1Database, teacherId: string, moduleId: string) {
-	const module = await teacherOwnedModule(db, teacherId, moduleId);
-	if (!module) throw notFound("Модуль не найден");
-	return module;
-}
-
-export async function ownedItem(db: D1Database, teacherId: string, itemId: string) {
-	const item = await teacherOwnedItem(db, teacherId, itemId);
-	if (!item) throw notFound("Элемент курса не найден");
-	return item;
-}
-
 async function ownedMaterial(db: D1Database, teacherId: string, itemId: string) {
 	const item = await ownedItem(db, teacherId, itemId);
 	if (item.kind !== "material") throw notFound("Материал не найден");
 	return item;
 }
-
-/** Inserts a new draft item at the end of a module. Students see it only once it's published. */
-export function insertDraftItem(
-	db: D1Database,
-	id: string,
-	moduleId: string,
-	kind: "material" | "test",
-	itemTitle: string,
-): D1PreparedStatement {
-	return db
-		.prepare(
-			`INSERT INTO items (id, module_id, kind, title, position, published)
-			 VALUES (?1, ?2, ?3, ?4, COALESCE((SELECT MAX(position) FROM items WHERE module_id = ?2), 0) + 1, 0)`,
-		)
-		.bind(id, moduleId, kind, itemTitle);
-}
-
-/** A test can be published only with at least one question; answers 400 otherwise. */
-export async function assertTestHasQuestions(db: D1Database, itemId: string): Promise<void> {
-	const row = await db
-		.prepare("SELECT 1 AS found FROM test_questions WHERE item_id = ? LIMIT 1")
-		.bind(itemId)
-		.first();
-	if (!row) throw new HttpError(400, "bad_request", EMPTY_TEST_MESSAGE);
-}
-
-export const EMPTY_TEST_MESSAGE = "Добавьте в тест хотя бы один вопрос, чтобы опубликовать его.";
 
 /** Swaps a module or item with its neighbour, then renumbers the siblings 1..n. */
 async function move(
@@ -237,7 +193,7 @@ export const teacherAuthoringRoutes = new Hono<AppEnv>()
 		const db = c.env.DB;
 		await ownedModule(db, currentUser(c).id, moduleId);
 		const [activity, files] = await db.batch([
-			db.prepare("SELECT 1 AS found FROM events WHERE module_id = ? LIMIT 1").bind(moduleId),
+			activityExists(db, { moduleId }),
 			db
 				.prepare(
 					`SELECT f.id FROM material_files f JOIN items i ON i.id = f.item_id
@@ -294,10 +250,7 @@ export const teacherAuthoringRoutes = new Hono<AppEnv>()
 		const itemId = c.req.param("itemId");
 		const db = c.env.DB;
 		await ownedItem(db, currentUser(c).id, itemId);
-		const activity = await db
-			.prepare("SELECT 1 AS found FROM events WHERE item_id = ? LIMIT 1")
-			.bind(itemId)
-			.first();
+		const activity = await activityExists(db, { itemId }).first();
 		if (activity) throw conflict(STUDIED_MESSAGE);
 		const files = await listItemFiles(db, itemId);
 		await db.prepare("DELETE FROM items WHERE id = ?").bind(itemId).run();

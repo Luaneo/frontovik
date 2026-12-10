@@ -1,6 +1,6 @@
 import type { GroupResultsResponse } from "../../shared/analytics.ts";
 import { groupResults } from "../analytics.ts";
-import { teacherCanAccessGroup } from "../access.ts";
+import { teacherCanSeeGroupCourse } from "../access.ts";
 import { Hono } from "hono";
 import type {
 	CourseOutlineResponse,
@@ -30,11 +30,11 @@ export const teacherRoutes = new Hono<AppEnv>()
 	.route("/", teacherAuthoringRoutes)
 	.route("/", teacherTestRoutes)
 	.get("/groups/:groupId/courses/:courseId/results", async (c) => {
-		const groupId = c.req.param("groupId");
-		if (!(await teacherCanAccessGroup(c.env.DB, currentUser(c).id, groupId))) throw notFound();
-		return c.json<GroupResultsResponse>(
-			await groupResults(c.env.DB, groupId, c.req.param("courseId")),
-		);
+		const { groupId, courseId } = c.req.param();
+		if (!(await teacherCanSeeGroupCourse(c.env.DB, currentUser(c).id, groupId, courseId))) {
+			throw notFound();
+		}
+		return c.json<GroupResultsResponse>(await groupResults(c.env.DB, groupId, courseId));
 	})
 	.get("/overview", async (c) => {
 		const user = currentUser(c);

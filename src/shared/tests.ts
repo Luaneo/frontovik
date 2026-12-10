@@ -35,6 +35,9 @@ export type QuestionInput = QuestionContent & {
 	explanation: string;
 };
 
+/** A bank question as one test uses it: with an id and its points in that test. */
+export type TestQuestion = QuestionInput & { id: string; points: number };
+
 export type BankQuestion = QuestionInput & {
 	id: string;
 	/** Tests that use the question; such a question can't be deleted. */

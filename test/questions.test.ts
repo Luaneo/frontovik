@@ -156,17 +156,38 @@ describe("matching", () => {
 		expect(isAnswered("matching", { l2: "r4" })).toBe(true);
 	});
 
-	it("shuffles the right column for each attempt and keeps the answer key", () => {
+	it("shuffles the right column for each attempt and renames it so ids reveal nothing", () => {
 		const question = matching();
 		let seed = 0.3;
 		const random = () => (seed = (seed * 9301 + 0.49297) % 1);
 		const prepared = prepareForAttempt(question, random);
 		if (prepared.type !== "matching" || question.type !== "matching") throw new Error("type");
-		expect(prepared.data.right.map((r) => r.id).sort()).toEqual(["r1", "r2", "r3", "r4"]);
-		expect(prepared.data.right.map((r) => r.id)).not.toEqual(["r1", "r2", "r3", "r4"]);
-		expect(prepared.data.correctPairs).toEqual(question.data.correctPairs);
-		// Grading doesn't depend on the order.
-		expect(earned(prepared, { l1: "r1", l2: "r2", l3: "r3" }).correct).toBe(true);
+		const text = (id: string, items: { id: string; text: string }[]) =>
+			items.find((item) => item.id === id)!.text;
+		// The texts are shuffled...
+		expect(prepared.data.right.map((r) => r.text).sort()).toEqual(
+			question.data.right.map((r) => r.text).sort(),
+		);
+		expect(prepared.data.right.map((r) => r.text)).not.toEqual(
+			question.data.right.map((r) => r.text),
+		);
+		// ...and the ids just count the shown order, so «l1 → r1» patterns are gone.
+		expect(prepared.data.right.map((r) => r.id)).toEqual(["m1", "m2", "m3", "m4"]);
+		// The answer key follows the renaming: every left item keeps its right text.
+		for (const pair of question.data.correctPairs) {
+			const renamed = prepared.data.correctPairs.find((p) => p.leftId === pair.leftId)!;
+			expect(text(renamed.rightId, prepared.data.right)).toBe(
+				text(pair.rightId, question.data.right),
+			);
+		}
+		const correct = Object.fromEntries(
+			prepared.data.correctPairs.map((pair) => [pair.leftId, pair.rightId]),
+		);
+		expect(earned(prepared, correct).correct).toBe(true);
+		expect(toView(prepared)).toEqual({
+			type: "matching",
+			view: { left: prepared.data.left, right: prepared.data.right },
+		});
 	});
 
 	it("never leaves the order unchanged", () => {

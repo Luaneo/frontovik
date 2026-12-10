@@ -8,6 +8,7 @@ import { calculateProgress, percentage, summarizeTests } from "../shared/progres
 import { loadCourseOutline } from "./db/outline.ts";
 import { listEvents } from "./events.ts";
 import { notFound } from "./http.ts";
+import { questionPrompts } from "./questions.ts";
 /** Read the complete history; the API helper's default 1000 cap must not truncate reports. */
 export async function historyFor(
 	db: D1Database,
@@ -81,16 +82,21 @@ export async function groupResults(
 			stats.set(id, row);
 		}
 	}
+	const prompts = await questionPrompts(db, [
+		...new Set([...stats.values()].map((q) => q.questionId)),
+	]);
 	const questions: QuestionStatistic[] = [...stats.values()].map((q) => ({
 		itemId: q.itemId,
 		testTitle: q.testTitle,
 		questionId: q.questionId,
+		prompt: prompts.get(q.questionId) ?? null,
 		responses: q.responses,
 		correctPercent: percentage(q.correct, q.responses),
 		hardest: false,
 	}));
+	// Nothing is "hard" when everyone answered everything right.
 	const minimum = Math.min(...questions.map((q) => q.correctPercent));
-	for (const q of questions) q.hardest = q.correctPercent === minimum;
+	for (const q of questions) q.hardest = q.correctPercent === minimum && minimum < 100;
 	questions.sort(
 		(a, b) => a.correctPercent - b.correctPercent || a.questionId.localeCompare(b.questionId),
 	);
@@ -106,14 +112,23 @@ export async function groupResults(
 	};
 }
 export async function dashboard(db: D1Database): Promise<DashboardResponse> {
-	const [groupResult, countResult, assignmentResult] = await db.batch([
+	const [groupResult, countResult, assignmentResult, studentCountResult] = await db.batch([
 		db.prepare("SELECT id,name FROM groups ORDER BY name"),
 		db.prepare("SELECT role,count(*) AS count FROM users WHERE is_active=1 GROUP BY role"),
 		db.prepare("SELECT group_id,course_id FROM group_courses"),
+		db.prepare(
+			"SELECT gs.group_id,count(*) AS count FROM group_students gs JOIN users u ON u.id=gs.student_id WHERE u.is_active=1 AND u.role='student' GROUP BY gs.group_id",
+		),
 	]);
 	const groups = groupResult?.results ?? [];
 	const counts = countResult?.results ?? [];
 	const assignments = assignmentResult?.results ?? [];
+	const studentCounts = new Map(
+		((studentCountResult?.results ?? []) as { group_id: string; count: number }[]).map((r) => [
+			r.group_id,
+			r.count,
+		]),
+	);
 	const rows: DashboardResponse["groups"] = [];
 	const allProgress: CourseProgress[] = [];
 	for (const group of groups as { id: string; name: string }[]) {
@@ -122,15 +137,9 @@ export async function dashboard(db: D1Database): Promise<DashboardResponse> {
 			if (a.group_id === group.id) reports.push(await groupResults(db, group.id, a.course_id));
 		const progress = reports.flatMap((r) => r.students.map((s) => s.progress));
 		allProgress.push(...progress);
-		const count = await db
-			.prepare(
-				"SELECT count(*) AS count FROM group_students gs JOIN users u ON u.id=gs.student_id WHERE gs.group_id=? AND u.is_active=1 AND u.role='student'",
-			)
-			.bind(group.id)
-			.first<{ count: number }>();
 		rows.push({
 			...group,
-			studentCount: count?.count ?? 0,
+			studentCount: studentCounts.get(group.id) ?? 0,
 			averageProgress: progress.length
 				? Math.round(progress.reduce((s, p) => s + p.percent, 0) / progress.length)
 				: 0,

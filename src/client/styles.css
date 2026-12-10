@@ -43,6 +43,19 @@
 	--shadow-lift-on-ink-hover: 5px 5px 0 var(--color-on-ink);
 	--inset-shadow-well: inset 4px 4px 0 var(--color-canvas-deep);
 
+	/* Font sizes from the design that fall between Tailwind's steps */
+	--text-step: 0.8125rem; /* numbers in the step dots */
+	--text-note: 0.9375rem; /* secondary text, hints, card headers */
+	--text-body: 1.0625rem; /* body copy, the brand, answer options */
+	--text-prompt: 1.1875rem; /* question prompts, the landing lead */
+	--text-level: 1.375rem; /* «Уровень N» */
+	--text-section: 1.625rem; /* landing section headings on wide screens */
+	--text-sticker: 1.75rem; /* the points sticker */
+	--text-score: 2.5rem; /* big result numbers */
+	--text-title: clamp(1.5rem, 6.5vw, 2.5rem); /* page titles */
+	--text-hero: clamp(1.875rem, 8.4vw, 3.5rem); /* the landing headline */
+	--text-hero-wide: clamp(2.25rem, 3.6vw, 3.5rem); /* the landing headline next to the demo */
+
 	--font-display: "Unbounded Variable", "Arial Black", system-ui, sans-serif;
 	--font-sans: "Onest Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -53,7 +66,7 @@
 	}
 
 	body {
-		@apply bg-canvas font-sans text-[1.0625rem] leading-[1.55] text-ink;
+		@apply bg-canvas font-sans text-body leading-[1.55] text-ink;
 	}
 
 	a {
@@ -117,7 +130,7 @@
 			@apply overflow-x-auto rounded-control border-3 border-ink;
 		}
 		& table {
-			@apply w-full border-collapse text-left text-[0.9375rem];
+			@apply w-full border-collapse text-left text-note;
 		}
 		& th {
 			@apply bg-ink px-3 py-2 font-display text-sm font-semibold text-on-ink;

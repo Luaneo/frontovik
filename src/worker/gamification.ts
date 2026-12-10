@@ -4,8 +4,9 @@ import { calculateProgress } from "../shared/progress.ts";
 import { historyFor } from "./analytics.ts";
 import { loadCourseOutline } from "./db/outline.ts";
 import { recordEvent } from "./events.ts";
-/** Reconcile durable awards from events on cabinet reads. Unique keys prevent duplicate awards
- * across retries/concurrent requests; achievement events are repaired after interrupted reads. */
+/** Reconcile durable awards from events: right after a graded test or a studied material, and
+ * again on cabinet reads. Unique keys prevent duplicate awards across retries/concurrent requests;
+ * achievement events are repaired after interrupted reads. */
 export async function gamification(db: D1Database, userId: string): Promise<GamificationResponse> {
 	const history = await historyFor(db, { actorId: userId });
 	const courseIds = [...new Set(history.flatMap((e) => (e.courseId ? [e.courseId] : [])))].sort();
@@ -26,8 +27,11 @@ export async function gamification(db: D1Database, userId: string): Promise<Gami
 				)
 				.bind(userId, id, courseId),
 		);
-	for (const courseId of courseIds) {
-		const course = await loadCourseOutline(db, courseId, { publishedOnly: true });
+	const courses = await Promise.all(
+		courseIds.map((courseId) => loadCourseOutline(db, courseId, { publishedOnly: true })),
+	);
+	for (const [index, courseId] of courseIds.entries()) {
+		const course = courses[index];
 		if (!course) continue;
 		const progress = calculateProgress(course, history);
 		for (const module of progress.modules) {

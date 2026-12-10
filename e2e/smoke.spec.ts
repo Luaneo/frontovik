@@ -1,16 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
-
-async function signIn(page: Page, login: string, password: string) {
-	await page.goto("/login");
-	await page.getByLabel("Логин").fill(login);
-	await page.getByLabel("Пароль").fill(password);
-	await page.getByRole("button", { name: "Войти" }).click();
-}
-
-async function signOut(page: Page) {
-	await page.getByRole("button", { name: "Выйти" }).click();
-	await expect(page).toHaveURL(/\/login$/);
-}
+import { expect, test } from "@playwright/test";
+import { signIn, signOut } from "./helpers.ts";
 
 test("student signs in, sees only the assigned course and its outline", async ({ page }) => {
 	await signIn(page, "student1", "student123");

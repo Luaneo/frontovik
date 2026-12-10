@@ -80,7 +80,7 @@ function LandingPage() {
 				К пробному тесту
 			</a>
 			<header className={`${WRAP} flex items-center justify-between gap-4 py-4`}>
-				<span className="font-display text-[1.0625rem] font-extrabold tracking-[-0.01em]">
+				<span className="font-display text-body font-extrabold tracking-[-0.01em]">
 					Введение в программирование
 				</span>
 				<Link to="/login" className={buttonClass({ variant: "secondary", size: "sm" })}>
@@ -156,7 +156,7 @@ function LandingPage() {
 					>
 						<h2
 							id="enter-heading"
-							className="font-display text-2xl leading-[1.2] font-bold tracking-[-0.01em] text-balance md:text-[1.625rem]"
+							className="font-display text-2xl leading-[1.2] font-bold tracking-[-0.01em] text-balance md:text-section"
 						>
 							Остальное открывается после входа
 						</h2>
@@ -170,7 +170,7 @@ function LandingPage() {
 				</div>
 			</main>
 
-			<footer className={`${WRAP} border-t-3 border-ink pt-8 pb-24 text-[0.9375rem]`}>
+			<footer className={`${WRAP} border-t-3 border-ink pt-8 pb-24 text-note`}>
 				<p>Курсовой проект: веб-приложение для курса «Введение в программирование».</p>
 				<ul
 					className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-x-10 gap-y-3.5"
@@ -205,7 +205,7 @@ function Info({ title, children }: { title: string; children: ReactNode }) {
 			>
 				<h2
 					id={id}
-					className="font-display text-2xl leading-[1.2] font-bold tracking-[-0.01em] text-balance md:text-[1.625rem]"
+					className="font-display text-2xl leading-[1.2] font-bold tracking-[-0.01em] text-balance md:text-section"
 				>
 					{title}
 				</h2>

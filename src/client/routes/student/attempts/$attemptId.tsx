@@ -212,7 +212,7 @@ function Result({ attempt, draftKey }: { attempt: StudentAttempt; draftKey: stri
 					>
 						Проверено
 					</h2>
-					<p className="text-[0.9375rem] text-on-ink-muted">Попытка {attempt.attemptNumber}</p>
+					<p className="text-note text-on-ink-muted">Попытка {attempt.attemptNumber}</p>
 				</CardHeader>
 				<div className="flex flex-wrap items-start gap-x-10 gap-y-4">
 					<Score label="Баллы" value={formatScore(result)} />

@@ -12,7 +12,7 @@ export function AppShell({ user }: { user: CurrentUser }) {
 			<header className="mx-auto flex w-full max-w-295 flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 md:px-8">
 				<Link
 					to={ROLE_HOME[user.role]}
-					className="font-display text-[1.0625rem] font-extrabold tracking-[-0.01em] text-ink hover:no-underline"
+					className="font-display text-body font-extrabold tracking-[-0.01em] text-ink hover:no-underline"
 				>
 					Введение в программирование
 				</Link>

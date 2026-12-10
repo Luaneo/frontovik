@@ -74,11 +74,17 @@ src/worker/            The API Worker
   routes/teacher-authoring.ts  Course/module/material editing (mounted in the teacher router)
   routes/teacher-tests.ts      Question bank + test builder (mounted in the teacher router)
   routes/student-tests.ts      Attempts: start (snapshot), read, submit (mounted in the student router)
-  questions.ts         zod schemas per question type (teacher data, student answer)
+  questions.ts         zod schemas per question type (teacher data, student answer);
+                       questionPrompts(): Lane A's lookup of bank prompts for statistics
+  tests.ts             Stored questions and test settings: parseQuestion(), SETTINGS_COLUMNS,
+                       toSettings(), assertTestHasQuestions()
+  authoring.ts         ownedCourse/ownedModule/ownedItem (404 unless the teacher owns it),
+                       insertDraftItem(); shared by the teacher's editing routers
   routes/files.ts      GET /api/files/:id — attachment downloads, access checked per file
   files.ts             The ONLY code that touches the FILES KV namespace (file bytes)
   access.ts            Server-side access rules (who may see/edit which course)
-  events.ts            recordEvent() / listEvents(): the ONLY access to the event log
+  events.ts            recordEvent() / listEvents() / activityExists(): the ONLY access to the
+                       event log
   auth/                Password hashing (PBKDF2) and sessions
   db/                  Outline queries, seed data
 src/client/            React SPA (index.html at the repo root is its entry)
@@ -158,7 +164,8 @@ docs/design/           variant-4.html: the chosen landing design, the visual ref
 - Idempotency keys are deterministic, for example `material_completed:<userId>:<itemId>` or
   `test_graded:<attemptId>`, so retries never create duplicates.
 - Consumers (Lane B: progress, statistics, points, achievements) read **only** through
-  `listEvents()` plus the outline tables. They never read Lane A's internal tables.
+  `listEvents()` plus the outline tables. They never read Lane A's internal tables; when they
+  need more (e.g. a question's text), Lane A exports a function for it (`questionPrompts()`).
 - Materials (ticket #3): `GET /api/student/materials/:id` records `material_opened`
   (`material_opened:<userId>:<itemId>`, once). `POST /api/student/materials/:id/complete`
   records `material_completed` once the page has seen 90% of the text, or right away when
@@ -185,10 +192,12 @@ docs/design/           variant-4.html: the chosen landing design, the visual ref
   by default), so a teacher can open the review after the deadline; otherwise `solution: null`.
 - Settings (#6), all optional on `tests`: `deadline`, `time_limit_minutes`, `max_attempts`,
   `show_review`. Starting is refused (403) past the deadline or the attempt limit; an open
-  attempt can always be continued. `attempts.ends_at` = min(start + limit, deadline), fixed at
-  start. Submits up to `SUBMIT_GRACE_SECONDS` (30 s) after it are accepted; later ones get 409
-  and the attempt closes as `expired` with no answers, `submitted_at = ends_at`. Abandoned
-  attempts close the same way lazily, when the student next opens the test or the attempt.
+  attempt can always be continued. `attempts.ends_at` is the time-limit end, fixed at start;
+  the deadline is read live, so an attempt ends at min(`ends_at`, the test's current deadline)
+  and moving the deadline moves open attempts too. Submits up to `SUBMIT_GRACE_SECONDS` (30 s)
+  after the end are accepted; later ones get 409 and the attempt closes as `expired` with no
+  answers, submitted at its end. Abandoned attempts close the same way lazily, when the student
+  next opens the test or the attempt.
   The page counts down by the server's clock (`serverNow`) and auto-submits at zero. Unsent
   answers live in localStorage under `lms:test-draft:<userId>:<attemptId>`.
 - Types (#5): single choice; multiple choice (all or nothing: the chosen set must equal the
@@ -197,7 +206,9 @@ docs/design/           variant-4.html: the chosen landing design, the visual ref
   item, partial credit = points × correct pairs / pairs, extra right items are distractors).
   Data follows the `content/demo-course` format, so the importer (#11) stores it as is.
 - `forAttempt` (optional per type) adapts a question when an attempt starts and is frozen into
-  the snapshot: matching shuffles its right column there, so the order survives a reload.
+  the snapshot: matching shuffles its right column there, so the order survives a reload, and
+  renames the right items `m1…mN` by shown position. The student's view carries item ids, and
+  authored ids often mirror the left column (`l1 → r1`), which would give the pairs away.
 - A new question type implements the contract in four places, and typecheck fails until all
   exist: `src/shared/questions.ts` (`QuestionDataMap`, `QuestionViewMap`, `AnswerMap`,
   `QUESTION_KINDS` with `toView`/`isAnswered`/`score`), `src/worker/questions.ts`
@@ -239,8 +250,10 @@ docs/design/           variant-4.html: the chosen landing design, the visual ref
 - Style with Tailwind utilities in `className`. Colors are semantic tokens only: `bg-canvas`
   (page), `bg-surface` (cards), `bg-paper` (controls), `text-ink`/`border-ink`, `text-muted`,
   `bg-accent text-on-accent` (primary actions), `bg-amber` (points, levels, achievements),
-  `danger`/`success` and their `-tint`s, `text-warning` (the 50–79% band). The default palette is switched off. A new color or
-  size is a new token in `@theme` in `styles.css`, not an arbitrary `[#hex]` value.
+  `danger`/`success` and their `-tint`s, `text-warning` (the 50–79% band). The default palette
+  is switched off. A new color or size is a new token in `@theme` in `styles.css`, not an
+  arbitrary `[#hex]` value. Font sizes between Tailwind's steps are tokens too: `text-note`
+  (15px secondary text), `text-body`, `text-prompt`, `text-score`, `text-title`, `text-hero`, …
 - Reuse the pieces in `components/ui.tsx` for titles, cards, buttons, tags, inputs and tables. Add
   a piece there once two screens need it. Combine classes with `cx()`, but don't pass a class that
   fights a component's own (there is no class merging): add a prop instead, like `Tag size`.
@@ -266,7 +279,8 @@ docs/design/           variant-4.html: the chosen landing design, the visual ref
   file share state, so create your own extra rows instead of mutating seed rows other tests
   rely on.
 - Add a **Playwright** test when the ticket says "browser test". Keep specs fast and
-  non-destructive to seed data. `/` is the public landing, so sign-in helpers open `/login`.
+  non-destructive to seed data. `/` is the public landing, so `signIn()` in `e2e/helpers.ts`
+  opens `/login`. Shared API test helpers (`json()`, `apiRequest()`, …) live in `test/helpers.ts`.
 
 ## Deploying
 
@@ -301,8 +315,10 @@ requests are checked but not deployed.
 - `src/shared/progress.ts` owns the completion rule and thresholds; analytics and awards reuse it.
 - `src/shared/gamification.ts` owns award amounts, achievement definitions and the rules
   `testRewards()` (points and achievements for one test's attempts) and `levelOf()`. The
-  cabinet's reconciliation and the landing demo (#12) both call them. Rewards reconcile on
-  cabinet reads using unique ledger keys; achievement event recording is retry-safe.
+  cabinet's reconciliation and the landing demo (#12) both call them. Rewards reconcile
+  (`gamification()`) right after a graded submit or a studied material, and again on cabinet
+  reads, using unique ledger keys; achievement event recording is retry-safe.
+- Question statistics get prompts from Lane A's `questionPrompts()` (events carry only ids).
 - `pnpm db:fixtures` runs against local SQLite only, with the dev server stopped. It calls
   `recordEvent()` with fixed timestamps and stable idempotency keys; it never touches remote D1.
 - Analytics reads complete history through `listEvents()` (explicit `limit: -1`), not its default

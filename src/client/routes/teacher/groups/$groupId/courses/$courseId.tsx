@@ -109,7 +109,13 @@ function GroupResults() {
 					{data.questions.map((question) => (
 						<tr key={`${question.itemId}:${question.questionId}`}>
 							<td>{question.testTitle}</td>
-							<td>{question.questionId}</td>
+							<td className="max-w-80">
+								{question.prompt === null ? (
+									<span className="text-muted">Вопрос удалён из банка</span>
+								) : (
+									<span className="line-clamp-3 break-words">{question.prompt}</span>
+								)}
+							</td>
 							<td>{question.responses}</td>
 							<td>
 								<Percentage value={question.correctPercent} />

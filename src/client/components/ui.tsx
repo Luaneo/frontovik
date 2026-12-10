@@ -13,7 +13,7 @@ export function cx(...classes: Array<string | false | null | undefined>): string
 
 export function PageTitle({ children }: { children: ReactNode }) {
 	return (
-		<h1 className="mb-5 font-display text-[clamp(1.5rem,6.5vw,2.5rem)] leading-[1.1] font-extrabold tracking-[-0.02em] text-balance hyphens-auto">
+		<h1 className="mb-5 font-display text-title leading-[1.1] font-extrabold tracking-[-0.02em] text-balance hyphens-auto">
 			{children}
 		</h1>
 	);
@@ -66,7 +66,7 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
 	md: "min-h-12 px-5 py-2.5 not-disabled:active:translate-1",
-	sm: "min-h-10 px-4 py-1.5 text-[0.9375rem] not-disabled:active:translate-[3px]",
+	sm: "min-h-10 px-4 py-1.5 text-note not-disabled:active:translate-[3px]",
 };
 
 const BUTTON_OUTLINES: Record<ButtonSize, string> = {
@@ -120,6 +120,20 @@ export function TextField({
 
 const FIELD_CLASS =
 	"w-full rounded-control border-3 border-ink bg-paper px-4 py-3 font-medium text-ink inset-shadow-well";
+
+/** A labelled drop-down, styled like the text fields. */
+export function SelectField({
+	label,
+	className,
+	...props
+}: ComponentProps<"select"> & { label: string }) {
+	return (
+		<label className={cx("grid gap-1.5 font-semibold", className)}>
+			<span>{label}</span>
+			<select className={cx(FIELD_CLASS, "cursor-pointer")} {...props} />
+		</label>
+	);
+}
 
 /** A labelled multi-line input. `mono` for code-like text such as Markdown. */
 export function TextArea({

@@ -5,7 +5,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { CreatedResponse } from "../../shared/materials.ts";
-import type { QuestionContent } from "../../shared/questions.ts";
 import {
 	type BankQuestion,
 	DEFAULT_PASS_PERCENT,
@@ -15,20 +14,21 @@ import {
 	MAX_TIME_LIMIT_MINUTES,
 	type QuestionBankResponse,
 	type TestEditorResponse,
-	type TestSettings,
 } from "../../shared/tests.ts";
 import { teacherOwnedQuestion } from "../access.ts";
 import { conflict, HttpError, notFound, readJson } from "../http.ts";
 import { currentUser, requireRole } from "../middleware.ts";
 import { questionInput } from "../questions.ts";
-import type { AppEnv } from "../types.ts";
+import { insertDraftItem, ownedCourse, ownedItem, ownedModule } from "../authoring.ts";
 import {
 	EMPTY_TEST_MESSAGE,
-	insertDraftItem,
-	ownedCourse,
-	ownedItem,
-	ownedModule,
-} from "./teacher-authoring.ts";
+	parseQuestion,
+	type QuestionRow,
+	SETTINGS_COLUMNS,
+	toSettings,
+	type SettingsRow,
+} from "../tests.ts";
+import type { AppEnv } from "../types.ts";
 
 const testBody = z.object({
 	title: z.string().trim().min(1).max(200),
@@ -51,41 +51,6 @@ const testBody = z.object({
 	maxAttempts: z.int().min(1).max(MAX_ATTEMPTS_LIMIT).nullable().default(null),
 	showReview: z.boolean().default(false),
 });
-
-interface QuestionRow {
-	id: string;
-	type: QuestionContent["type"];
-	prompt: string;
-	data: string;
-	explanation: string;
-}
-
-/** A stored question with its JSON data parsed. The data was validated when it was saved. */
-export function parseQuestion(row: QuestionRow) {
-	return {
-		id: row.id,
-		prompt: row.prompt,
-		explanation: row.explanation,
-		...({ type: row.type, data: JSON.parse(row.data) } as QuestionContent),
-	};
-}
-
-/** The settings columns of `tests` (NULL = no limit). */
-export interface SettingsRow {
-	deadline: string | null;
-	time_limit_minutes: number | null;
-	max_attempts: number | null;
-	show_review: number;
-}
-
-export function toSettings(row: SettingsRow): TestSettings {
-	return {
-		deadline: row.deadline,
-		timeLimitMinutes: row.time_limit_minutes,
-		maxAttempts: row.max_attempts,
-		showReview: row.show_review === 1,
-	};
-}
 
 async function ownedTest(db: D1Database, teacherId: string, itemId: string) {
 	const item = await ownedItem(db, teacherId, itemId);
@@ -207,7 +172,7 @@ export const teacherTestRoutes = new Hono<AppEnv>()
 			db
 				.prepare(
 					`SELECT i.title, i.published, COALESCE(t.pass_percent, ?2) AS pass_percent,
-						t.deadline, t.time_limit_minutes, t.max_attempts, COALESCE(t.show_review, 0) AS show_review
+						${SETTINGS_COLUMNS}
 					 FROM items i LEFT JOIN tests t ON t.item_id = i.id WHERE i.id = ?1`,
 				)
 				.bind(itemId, DEFAULT_PASS_PERCENT),

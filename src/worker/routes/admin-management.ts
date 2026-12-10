@@ -8,10 +8,12 @@ import type {
 	CsvDownloadResponse,
 	CsvRow,
 } from "../../shared/admin.ts";
+import { MAX_CSV_BYTES } from "../../shared/admin.ts";
+import type { CreatedResponse } from "../../shared/materials.ts";
 import { ROLES } from "../../shared/roles.ts";
 import { hashPassword } from "../auth/password.ts";
 import { parseStudentCsv, csvCell } from "../csv.ts";
-import { HttpError, notFound, readJson } from "../http.ts";
+import { conflict, HttpError, notFound, readJson } from "../http.ts";
 import { currentUser, requireRole } from "../middleware.ts";
 import type { AppEnv } from "../types.ts";
 const bad = (message: string) => new HttpError(400, "bad_request", message);
@@ -44,9 +46,9 @@ async function write<T>(action: () => Promise<T>): Promise<T> {
 	} catch (e) {
 		const message = String(e);
 		if (message.includes("last_admin"))
-			throw bad("Нельзя отключить или изменить роль последнего администратора");
+			throw conflict("Нельзя отключить или изменить роль последнего администратора");
 		if (message.includes("UNIQUE constraint"))
-			throw bad("Логин или название группы уже существует; обновите предпросмотр импорта");
+			throw conflict("Логин или название группы уже существует; обновите предпросмотр импорта");
 		throw e;
 	}
 }
@@ -75,17 +77,16 @@ export const adminManagementRoutes = new Hono<AppEnv>()
 				"SELECT u.id,u.login,u.full_name AS fullName,u.role,u.is_active AS active,gs.group_id AS groupId FROM users u LEFT JOIN group_students gs ON gs.student_id=u.id ORDER BY u.full_name",
 			),
 			db.prepare("SELECT id,name FROM groups ORDER BY name"),
-			db.prepare(
-				"SELECT group_id,user_id FROM (SELECT group_id,student_id AS user_id FROM group_students)",
-			),
-			db.prepare("SELECT group_id,teacher_id AS user_id FROM group_teachers"),
+			db.prepare("SELECT group_id,student_id AS member_id FROM group_students"),
+			db.prepare("SELECT group_id,teacher_id AS member_id FROM group_teachers"),
 			db.prepare("SELECT id,title FROM courses ORDER BY title"),
-			db.prepare("SELECT group_id,course_id AS user_id FROM group_courses"),
+			db.prepare("SELECT group_id,course_id AS member_id FROM group_courses"),
 		]);
+		/** The ids linked to a group in one of the group_* tables (students, teachers or courses). */
 		const members = (result: typeof students, id: string) =>
-			((result?.results as { group_id: string; user_id: string }[]) ?? [])
+			((result?.results as { group_id: string; member_id: string }[]) ?? [])
 				.filter((r) => r.group_id === id)
-				.map((r) => r.user_id);
+				.map((r) => r.member_id);
 		return c.json<ManagementResponse>({
 			users: ((users?.results ?? []) as unknown as ManagedUser[]).map((u) => ({
 				...u,
@@ -112,7 +113,7 @@ export const adminManagementRoutes = new Hono<AppEnv>()
 				.bind(id, data.login, data.fullName, data.role, Number(data.active), hash)
 				.run(),
 		);
-		return c.json<{ id: string }>({ id }, 201);
+		return c.json<CreatedResponse>({ id }, 201);
 	})
 	.patch("/users/:id", async (c) => {
 		const id = c.req.param("id"),
@@ -123,7 +124,7 @@ export const adminManagementRoutes = new Hono<AppEnv>()
 			data.role !== "teacher" &&
 			(await db.prepare("SELECT id FROM courses WHERE owner_id=?").bind(id).first())
 		)
-			throw bad("Сначала передайте курсы другому преподавателю");
+			throw conflict("Сначала передайте курсы другому преподавателю");
 		const statements = [
 			db
 				.prepare("UPDATE users SET login=?,full_name=?,role=?,is_active=? WHERE id=?")
@@ -150,29 +151,33 @@ export const adminManagementRoutes = new Hono<AppEnv>()
 		await write(() =>
 			c.env.DB.prepare("INSERT INTO groups(id,name) VALUES(?,?)").bind(id, name).run(),
 		);
-		return c.json<{ id: string }>({ id }, 201);
+		return c.json<CreatedResponse>({ id }, 201);
 	})
 	.put("/groups/:id", async (c) => {
 		const id = c.req.param("id"),
 			data = await readJson(c, groupSchema),
 			db = c.env.DB;
 		await exists(db, "groups", id);
-		for (const [role, values] of [
-			["student", data.studentIds],
-			["teacher", data.teacherIds],
-		] as const)
-			for (const userId of values) {
-				if (
-					!(await db
-						.prepare("SELECT id FROM users WHERE id=? AND role=? AND is_active=1")
-						.bind(userId, role)
-						.first())
+		// The ids are distinct (see `ids`), so each list is valid when every id is found.
+		const activeUsers = (role: "student" | "teacher", userIds: string[]) =>
+			db
+				.prepare(
+					"SELECT count(*) AS found FROM users WHERE role=? AND is_active=1 AND id IN (SELECT value FROM json_each(?))",
 				)
-					throw bad("Участник не найден, отключён или имеет другую роль");
-			}
-		for (const courseId of data.courseIds)
-			if (!(await db.prepare("SELECT id FROM courses WHERE id=?").bind(courseId).first()))
-				throw notFound("Курс не найден");
+				.bind(role, JSON.stringify(userIds));
+		const [students, teachers, courses] = await db.batch<{ found: number }>([
+			activeUsers("student", data.studentIds),
+			activeUsers("teacher", data.teacherIds),
+			db
+				.prepare(
+					"SELECT count(*) AS found FROM courses WHERE id IN (SELECT value FROM json_each(?))",
+				)
+				.bind(JSON.stringify(data.courseIds)),
+		]);
+		const found = (result: typeof students) => result?.results[0]?.found ?? 0;
+		if (found(students) !== data.studentIds.length || found(teachers) !== data.teacherIds.length)
+			throw bad("Участник не найден, отключён или имеет другую роль");
+		if (found(courses) !== data.courseIds.length) throw notFound("Курс не найден");
 		const statements = [
 			db.prepare("UPDATE groups SET name=? WHERE id=?").bind(data.name, id),
 			db.prepare("DELETE FROM group_students WHERE group_id=?").bind(id),
@@ -200,7 +205,7 @@ export const adminManagementRoutes = new Hono<AppEnv>()
 		const db = c.env.DB,
 			group = c.req.param("id");
 		await exists(db, "groups", group);
-		const { csv } = await readJson(c, z.object({ csv: z.string().max(200000) }));
+		const { csv } = await readJson(c, z.object({ csv: z.string().max(MAX_CSV_BYTES) }));
 		const rows = parseStudentCsv(csv);
 		const existing = await db.prepare("SELECT login FROM users").all<{ login: string }>();
 		const logins = new Set(existing.results.map((u) => u.login.toLowerCase()));
@@ -231,7 +236,7 @@ export const adminManagementRoutes = new Hono<AppEnv>()
 		const db = c.env.DB,
 			importId = c.req.param("id"),
 			record = await getImport(db, importId, currentUser(c).id);
-		if (record.confirmed) throw bad("Импорт уже подтверждён");
+		if (record.confirmed) throw conflict("Импорт уже подтверждён");
 		const rows = JSON.parse(record.rows_json) as CsvRow[],
 			statements: D1PreparedStatement[] = [],
 			credentials = ["login;fullName;password"];
@@ -261,7 +266,7 @@ export const adminManagementRoutes = new Hono<AppEnv>()
 				.bind("\uFEFF" + credentials.join("\r\n"), importId),
 		);
 		const results = await write(() => db.batch(statements));
-		if (results.at(-1)?.meta.changes !== 1) throw bad("Импорт уже подтверждён");
+		if (results.at(-1)?.meta.changes !== 1) throw conflict("Импорт уже подтверждён");
 		return c.json<CsvConfirmResponse>({ id: importId, created: rows.length });
 	})
 	.post("/imports/:id/download", async (c) => {

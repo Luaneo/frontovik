@@ -141,3 +141,19 @@ export async function listEvents(
 			}) as LearningEvent,
 	);
 }
+
+/**
+ * Whether any learning activity refers to this item or module (it then can't be deleted: the
+ * events' foreign keys point at it). A statement, so callers can put it in a `db.batch`; the
+ * result has one row when there is activity.
+ */
+export function activityExists(
+	db: D1Database,
+	subject: { itemId: string } | { moduleId: string },
+): D1PreparedStatement {
+	return "itemId" in subject
+		? db.prepare("SELECT 1 AS found FROM events WHERE item_id = ? LIMIT 1").bind(subject.itemId)
+		: db
+				.prepare("SELECT 1 AS found FROM events WHERE module_id = ? LIMIT 1")
+				.bind(subject.moduleId);
+}

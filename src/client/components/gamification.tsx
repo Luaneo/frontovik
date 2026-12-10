@@ -51,7 +51,7 @@ export function LevelBar({
 			<div className="flex items-center gap-4">
 				{avatar}
 				<div>
-					<p className="font-display text-[1.375rem] leading-[1.2] font-bold tracking-[-0.01em]">
+					<p className="font-display text-level leading-[1.2] font-bold tracking-[-0.01em]">
 						Уровень {level}
 					</p>
 					<p className="mt-0.5">
@@ -89,15 +89,13 @@ export function AchievementList({ achievements }: { achievements: AchievementVie
 				<li key={achievement.id} className="flex items-center gap-3.5">
 					<AchievementBadge id={achievement.id} earned={achievement.earned} />
 					<div>
-						<h3 className="font-display text-[0.9375rem] leading-[1.3] font-semibold">
+						<h3 className="font-display text-note leading-[1.3] font-semibold">
 							{achievement.title}
 						</h3>
-						<p className="mt-0.5 text-[0.9375rem] leading-[1.35] text-muted">
-							{achievement.description}
-						</p>
+						<p className="mt-0.5 text-note leading-[1.35] text-muted">{achievement.description}</p>
 						<p
 							className={cx(
-								"text-[0.9375rem]",
+								"text-note",
 								achievement.earned ? "font-semibold text-success" : "text-muted",
 							)}
 						>

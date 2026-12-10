@@ -71,6 +71,9 @@ describe("event-based reports", () => {
 		expect(body.students).toHaveLength(10);
 		expect(body.tests.attempts).toBeGreaterThan(18);
 		expect(body.questions.some((q) => q.hardest && q.correctPercent < 100)).toBe(true);
+		// Teachers see the question itself, not its id.
+		const seeded = body.questions.find((q) => q.questionId === "itm_intro_1_2:q1");
+		expect(seeded?.prompt).toBe("Какое устройство выполняет команды программы?");
 		expect(
 			body.students
 				.find((s) => s.user.id === "usr_student3")

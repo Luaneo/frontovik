@@ -10,7 +10,7 @@ import type {
 	UploadFileResponse,
 } from "../src/shared/materials.ts";
 import { MAX_FILE_BYTES } from "../src/shared/materials.ts";
-import { apiRequest, createUser, signIn, signInDemo } from "./helpers.ts";
+import { apiRequest, createUser, json, signIn, signInDemo } from "./helpers.ts";
 
 const GROUP = "grp_ivt101"; // taught by `teacher`, students student1 and student2
 
@@ -29,11 +29,6 @@ beforeAll(async () => {
 	const s3 = await createUser("mat_student3", "student");
 	outsider = await signIn(s3.login, s3.password);
 });
-
-async function json<T>(response: Response, status = 200): Promise<T> {
-	expect(response.status, await response.clone().text()).toBe(status);
-	return (await response.json()) as T;
-}
 
 async function newCourse(title = "Курс для теста"): Promise<string> {
 	const response = await apiRequest("/teacher/courses", {

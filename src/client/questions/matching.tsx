@@ -146,7 +146,7 @@ function AnswerInput({ view, answer, onChange, labelledBy }: AnswerInputProps<"m
 				<div key={left.id} className="grid gap-1.5">
 					<span
 						id={`${id}-${left.id}`}
-						className="font-display text-[0.9375rem] leading-[1.3] font-semibold"
+						className="font-display text-note leading-[1.3] font-semibold"
 					>
 						{left.text}
 					</span>

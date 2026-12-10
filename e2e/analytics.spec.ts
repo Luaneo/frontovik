@@ -1,11 +1,5 @@
-import { expect, type Page, test } from "@playwright/test";
-
-async function signIn(page: Page, login: string, password: string) {
-	await page.goto("/login");
-	await page.getByLabel("Логин").fill(login);
-	await page.getByLabel("Пароль").fill(password);
-	await page.getByRole("button", { name: "Войти" }).click();
-}
+import { expect, test } from "@playwright/test";
+import { signIn } from "./helpers.ts";
 
 test("student sees achievements, module completion and test history", async ({ page }) => {
 	await signIn(page, "student1", "student123");

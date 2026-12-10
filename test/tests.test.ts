@@ -11,7 +11,7 @@ import type {
 	TestEditorResponse,
 } from "../src/shared/tests.ts";
 import { listEvents } from "../src/worker/events.ts";
-import { apiRequest, createUser, signIn, signInDemo } from "./helpers.ts";
+import { apiRequest, createUser, json, signIn, signInDemo } from "./helpers.ts";
 
 const GROUP = "grp_ivt101"; // taught by `teacher`, students student1 and student2
 
@@ -29,11 +29,6 @@ beforeAll(async () => {
 	const t2 = await createUser("tst_teacher2", "teacher");
 	otherTeacher = await signIn(t2.login, t2.password);
 });
-
-async function json<T>(response: Response, status = 200): Promise<T> {
-	expect(response.status, await response.clone().text()).toBe(status);
-	return (await response.json()) as T;
-}
 
 function singleChoice(
 	prompt: string,
@@ -678,6 +673,16 @@ describe("multiple choice, text answer and matching", () => {
 		},
 	};
 
+	/** The matching question's right-column ids in this attempt, by text (they change per attempt). */
+	async function rightIds(attemptId: string, questionId: string) {
+		const { attempt } = await json<AttemptResponse>(
+			await apiRequest(`/student/attempts/${attemptId}`, { cookie: student }),
+		);
+		const question = attempt.questions.find((q) => q.id === questionId);
+		if (question?.type !== "matching") throw new Error("no matching question");
+		return (text: string) => question.view.right.find((r) => r.text === text)!.id;
+	}
+
 	async function mixedTest() {
 		const { courseId, moduleId } = await newCourse();
 		const mc = await newQuestion(courseId, multipleChoice);
@@ -753,25 +758,37 @@ describe("multiple choice, text answer and matching", () => {
 		const { attempt } = JSON.parse(text) as AttemptResponse;
 		const matching = attempt.questions.find((q) => q.id === mt);
 		if (matching?.type !== "matching") throw new Error("no matching question");
-		const order = matching.view.right.map((r) => r.id);
-		expect([...order].sort()).toEqual(["r1", "r2", "r3", "r4", "r5"]);
-		expect(order).not.toEqual(["r1", "r2", "r3", "r4", "r5"]);
+		const authored = ["Выполнение", "Рабочие данные", "Файлы", "Изображение", "Лишнее"];
+		const order = matching.view.right.map((r) => r.text);
+		expect([...order].sort()).toEqual([...authored].sort());
+		expect(order).not.toEqual(authored);
+		// The authored ids (r1 pairs with l1…) would give the answers away: they are renamed.
+		expect(matching.view.right.map((r) => r.id)).toEqual(["m1", "m2", "m3", "m4", "m5"]);
+		expect(text).not.toContain('"r1"');
 		// Reloading the attempt shows the same order.
 		const again = await json<AttemptResponse>(
 			await apiRequest(`/student/attempts/${attemptId}`, { cookie: student }),
 		);
 		const reloaded = again.attempt.questions.find((q) => q.id === mt);
-		expect(reloaded?.type === "matching" && reloaded.view.right.map((r) => r.id)).toEqual(order);
+		expect(reloaded?.type === "matching" && reloaded.view.right.map((r) => r.text)).toEqual(order);
 	});
 
 	it("grades every type, with partial credit for matching", async () => {
 		const { itemId, mc, ta, mt } = await mixedTest();
 		const attemptId = await start(itemId);
+		const right = await rightIds(attemptId, mt);
+		// Two pairs right, one wrong, one a distractor.
+		const matchingAnswer = {
+			l1: right("Выполнение"),
+			l2: right("Рабочие данные"),
+			l3: right("Изображение"),
+			l4: right("Лишнее"),
+		};
 		const { attempt } = await json<AttemptResponse>(
 			await submit(attemptId, {
 				[mc]: ["ms", "kb"],
 				[ta]: "  Операционная   СИСТЕМА ",
-				[mt]: { l1: "r1", l2: "r2", l3: "r4", l4: "r5" },
+				[mt]: matchingAnswer,
 			}),
 		);
 		expect(attempt.result).toMatchObject({ score: 6, maxScore: 8, passed: true, correctCount: 2 });
@@ -797,7 +814,7 @@ describe("multiple choice, text answer and matching", () => {
 				pointsEarned: 2,
 				maxPoints: 4,
 				correct: false,
-				answer: { l1: "r1", l2: "r2", l3: "r4", l4: "r5" },
+				answer: matchingAnswer,
 				solution: null,
 			},
 		]);
@@ -827,6 +844,25 @@ describe("multiple choice, text answer and matching", () => {
 	});
 });
 
+describe("rewards", () => {
+	it("grants achievements when the test is graded, before the cabinet is ever opened", async () => {
+		const fresh = await createUser("tst_rewards", "student");
+		await env.DB.prepare("INSERT INTO group_students (group_id, student_id) VALUES (?, ?)")
+			.bind(GROUP, fresh.id)
+			.run();
+		const cookie = await signIn(fresh.login, fresh.password);
+		const { itemId, a, b } = await publishedTest();
+		const attemptId = await start(itemId, cookie);
+		expect((await submit(attemptId, { [a]: "o2", [b]: "o2" }, cookie)).status).toBe(200);
+		const events = await listEvents(env.DB, { actorId: fresh.id, limit: -1 });
+		const granted = events.flatMap((e) =>
+			e.type === "achievement_granted" ? [e.payload.achievementId] : [],
+		);
+		// The course has just this test, so its module and the course are complete too.
+		expect(granted.sort()).toEqual(["course_completed", "first_module", "first_test", "flawless"]);
+	});
+});
+
 describe("deadlines, time limits, attempt limits and the detailed review", () => {
 	type Settings = Omit<Parameters<typeof saveTest>[1], "published" | "questions">;
 
@@ -852,11 +888,12 @@ describe("deadlines, time limits, attempt limits and the detailed review", () =>
 	const intro = async (itemId: string) =>
 		json<StudentTestResponse>(await apiRequest(`/student/tests/${itemId}`, { cookie: student }));
 
-	/** Moves the attempt's end into the past, as if the student had been away. */
+	/** Moves the attempt into the past (started 5 minutes before its end), as if the student had left. */
 	async function endedAgo(attemptId: string, seconds: number) {
-		const endsAt = new Date(Date.now() - seconds * 1000).toISOString();
-		await env.DB.prepare("UPDATE attempts SET ends_at = ? WHERE id = ?")
-			.bind(endsAt, attemptId)
+		const end = Date.now() - seconds * 1000;
+		const endsAt = new Date(end).toISOString();
+		await env.DB.prepare("UPDATE attempts SET started_at = ?, ends_at = ? WHERE id = ?")
+			.bind(new Date(end - 5 * 60_000).toISOString(), endsAt, attemptId)
 			.run();
 		return endsAt;
 	}
@@ -970,6 +1007,32 @@ describe("deadlines, time limits, attempt limits and the detailed review", () =>
 			await apiRequest(`/student/attempts/${free}`, { cookie: student }),
 		);
 		expect(freeRead.attempt.endsAt).toBeNull();
+	});
+
+	it("applies a deadline set or moved earlier to attempts already open", async () => {
+		const test = await configured({ timeLimitMinutes: 60 });
+		const attemptId = await start(test.itemId);
+		const soon = new Date(Date.now() + 5 * 60_000).toISOString();
+		await configure(test, { timeLimitMinutes: 60, deadline: soon });
+		const read = await json<AttemptResponse>(
+			await apiRequest(`/student/attempts/${attemptId}`, { cookie: student }),
+		);
+		expect(read.attempt.endsAt).toBe(soon);
+
+		// Moved into the past: the open attempt closes at the deadline and answers are refused.
+		await env.DB.prepare("UPDATE attempts SET started_at = ? WHERE id = ?")
+			.bind(new Date(Date.now() - 10 * 60_000).toISOString(), attemptId)
+			.run();
+		const past = new Date(Date.now() - 5 * 60_000).toISOString();
+		await env.DB.prepare("UPDATE tests SET deadline = ? WHERE item_id = ?")
+			.bind(past, test.itemId)
+			.run();
+		expect((await submit(attemptId, { [test.a]: "o2" })).status).toBe(409);
+		const closed = await json<AttemptResponse>(
+			await apiRequest(`/student/attempts/${attemptId}`, { cookie: student }),
+		);
+		expect(closed.attempt.result).toMatchObject({ score: 0, expired: true });
+		expect(closed.attempt.submittedAt).toBe(past);
 	});
 
 	it("accepts answers within the grace period after the end", async () => {

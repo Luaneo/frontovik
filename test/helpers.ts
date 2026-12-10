@@ -1,4 +1,5 @@
 import { env, exports } from "cloudflare:workers";
+import { expect } from "vitest";
 import type { Role } from "../src/shared/roles.ts";
 import { hashPassword } from "../src/worker/auth/password.ts";
 import { DEMO_USERS } from "../src/worker/db/seed-data.ts";
@@ -63,4 +64,10 @@ export async function createUser(id: string, role: Role, options: { active?: boo
 		)
 		.run();
 	return { id, login: id, password: "password1" };
+}
+
+/** The response's JSON body, after checking its status (the body is shown when it differs). */
+export async function json<T>(response: Response, status = 200): Promise<T> {
+	expect(response.status, await response.clone().text()).toBe(status);
+	return (await response.json()) as T;
 }
