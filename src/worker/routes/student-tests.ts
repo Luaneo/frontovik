@@ -7,8 +7,9 @@
  */
 import { Hono } from "hono";
 import { z } from "zod";
-import type { Answers, GradedQuestion } from "../../shared/questions.ts";
-import { gradeAttempt, prepareForAttempt, toView } from "../../shared/questions.ts";
+import { judge, type TrialRunResponse, trialResult } from "../../shared/code.ts";
+import type { AnswerMap, Answers, GradedQuestion } from "../../shared/questions.ts";
+import { gradeAttempt, prepareForAttempt, reviewData, toView } from "../../shared/questions.ts";
 import {
 	type AttemptResponse,
 	type AttemptSummary,
@@ -24,8 +25,9 @@ import { studentReadableItem } from "../access.ts";
 import { recordEvent } from "../events.ts";
 import { gamification } from "../gamification.ts";
 import { conflict, forbidden, HttpError, notFound, readJson } from "../http.ts";
+import { type JudgeTarget, judgeTarget, runCode, runnerInputs, withRunLock } from "../judge.ts";
 import { currentUser, requireRole } from "../middleware.ts";
-import { QUESTION_SCHEMAS } from "../questions.ts";
+import { codeParts, QUESTION_SCHEMAS } from "../questions.ts";
 import {
 	NO_SETTINGS,
 	parseQuestion,
@@ -65,6 +67,14 @@ interface AttemptRow {
 }
 
 const submitBody = z.object({ answers: z.record(z.string(), z.unknown()) });
+
+const runBody = z.object({
+	questionId: z.string().min(1).max(100),
+	language: codeParts.language,
+	source: codeParts.source,
+});
+
+const LANGUAGE_NOT_ALLOWED = "Этот язык не разрешён в задаче";
 
 const ALREADY_SUBMITTED = "Эта попытка уже отправлена на проверку. Начните новую.";
 const TIME_IS_UP = "Время на попытку вышло, поэтому ответы не приняты.";
@@ -197,11 +207,12 @@ function toStudentAttempt(row: AttemptRow, now: number): StudentAttempt {
 								...q,
 								answer: answers[q.questionId] ?? null,
 								// The answer key goes out only after grading, and only if the teacher allows it.
+								// Programming questions keep their hidden tests hidden even here.
 								solution:
 									review && question
 										? ({
 												type: question.type,
-												data: question.data,
+												data: reviewData(question),
 												explanation: question.explanation,
 											} as StudentAttemptSolution)
 										: null,
@@ -318,9 +329,40 @@ function parseAnswers(snapshot: Snapshot, raw: Record<string, unknown>): Answers
 		if (!question) throw new HttpError(400, "bad_request", "Ответ на вопрос, которого нет в тесте");
 		const parsed = QUESTION_SCHEMAS[question.type].answer.safeParse(value);
 		if (!parsed.success) throw new HttpError(400, "bad_request", "Некорректный ответ на вопрос");
+		if (
+			question.type === "code" &&
+			!question.data.languages.includes((parsed.data as AnswerMap["code"]).language)
+		) {
+			throw new HttpError(400, "bad_request", LANGUAGE_NOT_ALLOWED);
+		}
 		answers[questionId] = parsed.data;
 	}
 	return answers;
+}
+
+/**
+ * Runs each submitted program on all of its question's tests and adds the judgement to the
+ * answer, so grading stays a pure function of the answers. Throws a 503 when the runner fails
+ * (see the submit route for what happens then).
+ */
+async function judgePrograms(target: JudgeTarget, snapshot: Snapshot, answers: Answers) {
+	const judged: Answers = { ...answers };
+	await Promise.all(
+		snapshot.questions.map(async (question) => {
+			if (question.type !== "code") return;
+			const answer = answers[question.id] as AnswerMap["code"] | undefined;
+			if (!answer || answer.source.trim() === "") return;
+			const response = await runCode(target, {
+				language: answer.language,
+				source: answer.source,
+				inputs: runnerInputs(question.data.tests),
+				timeLimitMs: question.data.timeLimitMs,
+				memoryLimitMb: question.data.memoryLimitMb,
+			});
+			judged[question.id] = { ...answer, judgement: judge(question.data.tests, response) };
+		}),
+	);
+	return judged;
 }
 
 export const studentTestRoutes = new Hono<AppEnv>()
@@ -504,7 +546,18 @@ export const studentTestRoutes = new Hono<AppEnv>()
 			throw conflict(TIME_IS_UP);
 		}
 		const snapshot = JSON.parse(row.snapshot) as Snapshot;
-		const answers = parseAnswers(snapshot, body.answers);
+		const parsed = parseAnswers(snapshot, body.answers);
+		const end = endOf(row);
+		const lastChance = end !== null && now >= Date.parse(end) - SUBMIT_GRACE_SECONDS * 1000;
+		const answers = await judgePrograms(judgeTarget(c), snapshot, parsed).catch(
+			(error: unknown) => {
+				// The runner is down. With time left the student tries again (503). At the end of the
+				// attempt there is no "again", and the other answers must not be lost with it: the
+				// programs stay unjudged (0 points, «Программа не проверялась»).
+				if (lastChance && error instanceof HttpError && error.status === 503) return parsed;
+				throw error;
+			},
+		);
 		const { closed, row: graded } = await finish(db, user.id, row, answers, {
 			submittedAt: new Date(now).toISOString(),
 			expired: false,
@@ -514,4 +567,40 @@ export const studentTestRoutes = new Hono<AppEnv>()
 		// Points and achievements are granted when they are earned, not at the next cabinet visit.
 		await gamification(db, user.id);
 		return c.json<AttemptResponse>({ attempt: toStudentAttempt(graded, now) });
+	})
+	/**
+	 * Runs a program on its question's examples, during an open attempt. It changes nothing: no
+	 * points, no attempt used. One run per student at a time.
+	 */
+	.post("/attempts/:attemptId/run", async (c) => {
+		const user = currentUser(c);
+		const db = c.env.DB;
+		const now = Date.now();
+		const row = await ownAttempt(db, user.id, c.req.param("attemptId"));
+		const body = await readJson(c, runBody);
+		if (row.submitted_at !== null) throw conflict(ALREADY_SUBMITTED);
+		if (overdue(row, now)) {
+			await expire(db, user.id, row);
+			throw conflict(TIME_IS_UP);
+		}
+		const snapshot = JSON.parse(row.snapshot) as Snapshot;
+		const question = snapshot.questions.find((q) => q.id === body.questionId);
+		if (!question || question.type !== "code") throw notFound("Задача не найдена");
+		if (!question.data.languages.includes(body.language)) {
+			throw new HttpError(400, "bad_request", LANGUAGE_NOT_ALLOWED);
+		}
+		const samples = question.data.tests.filter((test) => test.sample);
+		if (samples.length === 0) {
+			throw new HttpError(400, "bad_request", "В задаче нет примеров для запуска");
+		}
+		const response = await withRunLock(db, user.id, () =>
+			runCode(judgeTarget(c), {
+				language: body.language,
+				source: body.source,
+				inputs: runnerInputs(samples),
+				timeLimitMs: question.data.timeLimitMs,
+				memoryLimitMb: question.data.memoryLimitMb,
+			}),
+		);
+		return c.json<TrialRunResponse>({ result: trialResult(samples, response) });
 	});

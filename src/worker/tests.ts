@@ -53,13 +53,28 @@ export const NO_SETTINGS: SettingsRow = {
 	show_review: 0,
 };
 
-/** A test can be published only with at least one question; answers 400 otherwise. */
-export async function assertTestHasQuestions(db: D1Database, itemId: string): Promise<void> {
+/**
+ * A test can be published only with at least one question, and with programming questions only
+ * where a code runner is configured (`canJudge`): without one the students couldn't submit it.
+ * Answers 400 otherwise.
+ */
+export async function assertTestPublishable(
+	db: D1Database,
+	itemId: string,
+	canJudge: boolean,
+): Promise<void> {
 	const row = await db
-		.prepare("SELECT 1 AS found FROM test_questions WHERE item_id = ? LIMIT 1")
+		.prepare(
+			`SELECT COUNT(*) AS questions, COALESCE(SUM(q.type = 'code'), 0) AS programs
+			 FROM test_questions tq JOIN questions q ON q.id = tq.question_id
+			 WHERE tq.item_id = ?`,
+		)
 		.bind(itemId)
-		.first();
-	if (!row) throw new HttpError(400, "bad_request", EMPTY_TEST_MESSAGE);
+		.first<{ questions: number; programs: number }>();
+	if (!row || row.questions === 0) throw new HttpError(400, "bad_request", EMPTY_TEST_MESSAGE);
+	if (row.programs > 0 && !canJudge) throw new HttpError(400, "bad_request", NO_JUDGE_MESSAGE);
 }
 
 export const EMPTY_TEST_MESSAGE = "Добавьте в тест хотя бы один вопрос, чтобы опубликовать его.";
+export const NO_JUDGE_MESSAGE =
+	"В тесте есть задачи с программой, а проверка программ на этом сервере не настроена. Уберите их или оставьте тест черновиком.";

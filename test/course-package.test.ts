@@ -69,7 +69,7 @@ function correctAnswer(question: TestQuestion, shown: AttemptQuestion): Answers[
 }
 
 describe("the course package", () => {
-	it("starts with the ПУД and has a self-check test with every question type", () => {
+	it("starts with the ПУД and has self-check tests with every classic question type", () => {
 		expect(course.title).toBe("Введение в программирование");
 		const first = course.modules.find((module) => module.position === 1)!;
 		expect(first.materials.find((item) => item.position === 1)).toMatchObject({
@@ -77,7 +77,10 @@ describe("the course package", () => {
 			bodyMarkdown: expect.stringContaining("И = 0,5 · СР + 0,5 · ЛБ"),
 		});
 		const questions = course.modules.flatMap((module) => module.test?.questions ?? []);
-		expect(new Set(questions.map((question) => question.type))).toEqual(new Set(QUESTION_TYPES));
+		// Every type but programs: those need a code runner, which production doesn't have yet.
+		expect(new Set(questions.map((question) => question.type))).toEqual(
+			new Set(QUESTION_TYPES.filter((type) => type !== "code")),
+		);
 		// Every module after the rules ends with its test.
 		for (const module of course.modules.slice(1)) {
 			expect(module.test?.position).toBe(module.materials.length + 1);

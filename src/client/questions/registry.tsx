@@ -9,6 +9,7 @@ import type {
 	QuestionViewMap,
 } from "../../shared/questions.ts";
 import { multipleChoiceUi, singleChoiceUi } from "./choice.tsx";
+import { codeUi } from "./code.tsx";
 import { matchingUi } from "./matching.tsx";
 import { textAnswerUi } from "./text-answer.tsx";
 
@@ -25,6 +26,8 @@ export interface AnswerInputProps<T extends QuestionType> {
 	onChange: (answer: AnswerMap[T]) => void;
 	/** The id of the element showing the prompt. */
 	labelledBy: string;
+	/** The question's id in the test (programs use it to run on the examples). */
+	questionId: string;
 }
 export interface ReviewProps<T extends QuestionType> {
 	view: QuestionViewMap[T];
@@ -55,6 +58,7 @@ export const QUESTION_UI: { [T in QuestionType]: QuestionUi<T> } = {
 	multiple_choice: multipleChoiceUi,
 	text_answer: textAnswerUi,
 	matching: matchingUi,
+	code: codeUi,
 };
 
 /** The registry entry for a type. (One cast, because TS can't correlate the union.) */
@@ -93,14 +97,20 @@ export function AnswerField({
 	onChange,
 	labelledBy,
 }: {
-	question: QuestionViewContent;
+	question: QuestionViewContent & { id: string };
 	answer: Answer | undefined;
 	onChange: (answer: Answer) => void;
 	labelledBy: string;
 }) {
 	const { AnswerInput } = uiOf(question.type);
 	return (
-		<AnswerInput view={question.view} answer={answer} onChange={onChange} labelledBy={labelledBy} />
+		<AnswerInput
+			view={question.view}
+			answer={answer}
+			onChange={onChange}
+			labelledBy={labelledBy}
+			questionId={question.id}
+		/>
 	);
 }
 

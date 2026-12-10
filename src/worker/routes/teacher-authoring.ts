@@ -28,7 +28,8 @@ import { conflict, HttpError, notFound, readJson } from "../http.ts";
 import { currentUser, requireRole } from "../middleware.ts";
 import { teacherOwnedItem } from "../access.ts";
 import { insertDraftItem, ownedCourse, ownedItem, ownedModule } from "../authoring.ts";
-import { assertTestHasQuestions } from "../tests.ts";
+import { judgeConfigured, judgeTarget } from "../judge.ts";
+import { assertTestPublishable } from "../tests.ts";
 import type { AppEnv } from "../types.ts";
 
 const title = z.string().trim().min(1).max(200);
@@ -227,7 +228,9 @@ export const teacherAuthoringRoutes = new Hono<AppEnv>()
 		const itemId = c.req.param("itemId");
 		const item = await ownedItem(c.env.DB, currentUser(c).id, itemId);
 		const body = await readJson(c, itemBody);
-		if (body.published && item.kind === "test") await assertTestHasQuestions(c.env.DB, itemId);
+		if (body.published && item.kind === "test") {
+			await assertTestPublishable(c.env.DB, itemId, judgeConfigured(judgeTarget(c)));
+		}
 		await c.env.DB.prepare(
 			"UPDATE items SET title = COALESCE(?, title), published = COALESCE(?, published) WHERE id = ?",
 		)

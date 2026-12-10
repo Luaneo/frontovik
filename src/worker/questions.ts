@@ -3,6 +3,7 @@
  * src/shared/questions.ts): the teacher's data, and a student's answer.
  */
 import { z } from "zod";
+import { CODE_LANGUAGES, CODE_LIMITS } from "../shared/code.ts";
 import type { AnswerMap, QuestionDataMap, QuestionType } from "../shared/questions.ts";
 
 const MAX_ITEMS = 10;
@@ -21,6 +22,24 @@ const items = (duplicateMessage: string) =>
 		});
 
 const options = items("Варианты ответа повторяются");
+
+const testText = z.string().max(CODE_LIMITS.maxTestChars);
+const intIn = ({ min, max }: { min: number; max: number }) => z.int().min(min).max(max);
+
+/** Parts of a programming question, shared with the teacher's check of a reference solution. */
+export const codeParts = {
+	language: z.enum(CODE_LANGUAGES),
+	source: z.string().max(CODE_LIMITS.maxSourceChars),
+	timeLimitMs: intIn(CODE_LIMITS.timeLimitMs),
+	memoryLimitMb: intIn(CODE_LIMITS.memoryLimitMb),
+	tests: z
+		.array(z.object({ id: itemId, input: testText, output: testText, sample: z.boolean() }))
+		.max(CODE_LIMITS.maxTests)
+		.refine((tests) => tests.length > 0, { error: "Добавьте хотя бы один тест" })
+		.refine((tests) => new Set(tests.map((t) => t.id)).size === tests.length, {
+			error: "Тесты повторяются",
+		}),
+};
 
 export const QUESTION_SCHEMAS: {
 	[T in QuestionType]: { data: z.ZodType<QuestionDataMap[T]>; answer: z.ZodType<AnswerMap[T]> };
@@ -71,6 +90,21 @@ export const QUESTION_SCHEMAS: {
 			),
 		answer: z.record(itemId, itemId),
 	},
+	code: {
+		data: z
+			.object({
+				languages: z.array(codeParts.language).max(CODE_LANGUAGES.length),
+				timeLimitMs: codeParts.timeLimitMs,
+				memoryLimitMb: codeParts.memoryLimitMb,
+				tests: codeParts.tests,
+			})
+			.refine((data) => data.languages.length > 0, { error: "Разрешите хотя бы один язык" })
+			.refine((data) => new Set(data.languages).size === data.languages.length, {
+				error: "Языки повторяются",
+			}),
+		// Strict: a judgement comes only from the server, never with the student's answer.
+		answer: z.strictObject({ language: codeParts.language, source: codeParts.source }),
+	},
 };
 
 const common = {
@@ -92,6 +126,7 @@ export const questionInput = z.discriminatedUnion("type", [
 	}),
 	z.object({ type: z.literal("text_answer"), data: QUESTION_SCHEMAS.text_answer.data, ...common }),
 	z.object({ type: z.literal("matching"), data: QUESTION_SCHEMAS.matching.data, ...common }),
+	z.object({ type: z.literal("code"), data: QUESTION_SCHEMAS.code.data, ...common }),
 ]);
 
 /**

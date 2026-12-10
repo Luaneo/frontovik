@@ -123,6 +123,11 @@ const ANSWER_SHAPE: Record<QuestionType, (value: unknown) => boolean> = {
 		value !== null &&
 		!Array.isArray(value) &&
 		Object.values(value).every(isString),
+	code: (value) =>
+		typeof value === "object" &&
+		value !== null &&
+		isString((value as { language?: unknown }).language) &&
+		isString((value as { source?: unknown }).source),
 };
 
 function loadState(): DemoState {

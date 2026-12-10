@@ -13,6 +13,8 @@ export type ErrorCode =
 	| "not_found"
 	| "conflict"
 	| "payload_too_large"
+	| "too_many_requests"
+	| "unavailable"
 	| "internal";
 
 export interface ApiErrorBody {

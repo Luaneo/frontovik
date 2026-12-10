@@ -4,6 +4,7 @@
  */
 import { Hono } from "hono";
 import { z } from "zod";
+import { type TrialRunResponse, trialResult } from "../../shared/code.ts";
 import type { CreatedResponse } from "../../shared/materials.ts";
 import {
 	type BankQuestion,
@@ -17,11 +18,13 @@ import {
 } from "../../shared/tests.ts";
 import { teacherOwnedQuestion } from "../access.ts";
 import { conflict, HttpError, notFound, readJson } from "../http.ts";
+import { judgeConfigured, judgeTarget, runCode, runnerInputs, withRunLock } from "../judge.ts";
 import { currentUser, requireRole } from "../middleware.ts";
-import { questionInput } from "../questions.ts";
+import { codeParts, questionInput } from "../questions.ts";
 import { insertDraftItem, ownedCourse, ownedItem, ownedModule } from "../authoring.ts";
 import {
 	EMPTY_TEST_MESSAGE,
+	NO_JUDGE_MESSAGE,
 	parseQuestion,
 	type QuestionRow,
 	SETTINGS_COLUMNS,
@@ -57,6 +60,9 @@ async function ownedTest(db: D1Database, teacherId: string, itemId: string) {
 	if (item.kind !== "test") throw notFound("Тест не найден");
 	return item;
 }
+
+/** A reference solution against a programming question's tests, saved or not. */
+const codeCheckBody = z.object(codeParts);
 
 async function ownedQuestion(db: D1Database, teacherId: string, questionId: string) {
 	const question = await teacherOwnedQuestion(db, teacherId, questionId);
@@ -117,6 +123,25 @@ export const teacherTestRoutes = new Hono<AppEnv>()
 			.bind(id, courseId, body.type, body.prompt, JSON.stringify(body.data), body.explanation)
 			.run();
 		return c.json<CreatedResponse>({ id }, 201);
+	})
+	/**
+	 * Runs the teacher's reference solution on every test of a programming question being edited,
+	 * to check the tests before students see them. One run per teacher at a time.
+	 */
+	.post("/courses/:courseId/code-check", async (c) => {
+		const user = currentUser(c);
+		await ownedCourse(c.env.DB, user.id, c.req.param("courseId"));
+		const body = await readJson(c, codeCheckBody);
+		const response = await withRunLock(c.env.DB, user.id, () =>
+			runCode(judgeTarget(c), {
+				language: body.language,
+				source: body.source,
+				inputs: runnerInputs(body.tests),
+				timeLimitMs: body.timeLimitMs,
+				memoryLimitMb: body.memoryLimitMb,
+			}),
+		);
+		return c.json<TrialRunResponse>({ result: trialResult(body.tests, response) });
 	})
 	/** Edits apply to attempts started from now on; started attempts keep their snapshot. */
 	.put("/questions/:questionId", async (c) => {
@@ -213,12 +238,20 @@ export const teacherTestRoutes = new Hono<AppEnv>()
 		const ids = JSON.stringify(body.questions.map((q) => q.questionId));
 		const { results } = await db
 			.prepare(
-				"SELECT id FROM questions WHERE course_id = ? AND id IN (SELECT value FROM json_each(?))",
+				"SELECT id, type FROM questions WHERE course_id = ? AND id IN (SELECT value FROM json_each(?))",
 			)
 			.bind(item.courseId, ids)
-			.all<{ id: string }>();
+			.all<{ id: string; type: string }>();
 		// Only questions from this course's bank; anything else is "not found" for this teacher.
 		if (results.length !== body.questions.length) throw notFound("Вопрос не найден");
+		// Without a runner the students couldn't submit a program, so such a test stays a draft.
+		if (
+			body.published &&
+			results.some((question) => question.type === "code") &&
+			!judgeConfigured(judgeTarget(c))
+		) {
+			throw new HttpError(400, "bad_request", NO_JUDGE_MESSAGE);
+		}
 		await db.batch([
 			db
 				.prepare(

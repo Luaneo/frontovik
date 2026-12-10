@@ -1,0 +1,21 @@
+name: Judge image
+
+# The code runner's image (judge/) is built and self-tested only when it changes: the build
+# installs eight compilers and takes minutes.
+on:
+  push:
+    branches: [main]
+    paths: ["judge/**", ".github/workflows/judge.yml"]
+  pull_request:
+    paths: ["judge/**", ".github/workflows/judge.yml"]
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t intro-programming-judge judge
+      # NET_ADMIN lets the runner set up the firewall that keeps programs off the network; the
+      # self-test checks that it holds.
+      - run: docker run --rm --cap-add NET_ADMIN intro-programming-judge node /judge/selftest.mjs

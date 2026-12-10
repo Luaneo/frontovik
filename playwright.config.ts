@@ -17,7 +17,8 @@ export default defineConfig({
 	projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 	webServer: {
 		// `vp dev` directly (what `cf dev` runs): `cf dev` detaches Vite, so Playwright could not stop it.
-		command: `node scripts/db-setup.ts && node scripts/fixture-history.ts && npx vp dev --port ${PORT} --strictPort`,
+		// JUDGE_MODE=fake: programming questions use src/worker/judge-fake.ts, so no Docker is needed.
+		command: `node scripts/db-setup.ts && node scripts/fixture-history.ts && JUDGE_MODE=fake npx vp dev --port ${PORT} --strictPort`,
 		url: `http://localhost:${PORT}/api/health`,
 		reuseExistingServer: !process.env.CI,
 		timeout: 120_000,

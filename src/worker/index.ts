@@ -33,3 +33,6 @@ app.onError(errorHandler);
 export default {
 	fetch: app.fetch,
 } satisfies ExportedHandler<Env>;
+
+// The code runner's container (#13); a Durable Object only in builds with JUDGE_CONTAINER=1.
+export { JudgeContainer } from "./judge-container.ts";

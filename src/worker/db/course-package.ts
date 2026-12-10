@@ -33,6 +33,7 @@ const QUESTION_FIELDS = {
 	multiple_choice: ["options", "correctOptionIds"],
 	text_answer: ["acceptedAnswers"],
 	matching: ["left", "right", "correctPairs"],
+	code: ["languages", "timeLimitMs", "memoryLimitMb", "tests"],
 } as const satisfies { [T in QuestionType]: ReadonlyArray<keyof QuestionDataMap[T]> };
 
 const COMMON_FIELDS = ["id", "type", "prompt", "points", "explanation"];

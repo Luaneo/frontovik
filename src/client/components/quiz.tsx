@@ -103,7 +103,7 @@ export function QuizCard({
 								Назад
 							</Button>
 							<Button type="submit" disabled={submitting}>
-								{last ? "Отправить на проверку" : "Дальше"}
+								{last ? (submitting ? "Проверяем…" : "Отправить на проверку") : "Дальше"}
 							</Button>
 						</div>
 					</div>

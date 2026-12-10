@@ -1,11 +1,13 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import type { Answers } from "../../../../shared/questions.ts";
+import type { TrialRunResponse } from "../../../../shared/code.ts";
+import type { AnswerMap, Answers } from "../../../../shared/questions.ts";
 import type { AttemptResponse, StudentAttempt } from "../../../../shared/tests.ts";
 import { ApiError, api, orNotFound } from "../../../api.ts";
 import { AnswersReview, PassSticker, QuizCard, Score } from "../../../components/quiz.tsx";
 import { NotFoundState } from "../../../components/states.tsx";
+import { CodeRunContext } from "../../../questions/code.tsx";
 import { formatScore, StartAttemptButton } from "../../../components/tests.tsx";
 import { Card, CardHeader, cx, ErrorText, PageTitle } from "../../../components/ui.tsx";
 import { attemptQuery } from "../../../queries/tests.ts";
@@ -115,6 +117,12 @@ function Quiz({
 			}
 		},
 	});
+	const runSamples = async (questionId: string, program: AnswerMap["code"]) =>
+		(
+			await api<TrialRunResponse>(`/student/attempts/${encodeURIComponent(attempt.id)}/run`, {
+				body: { questionId, language: program.language, source: program.source },
+			})
+		).result;
 	const answer = (questionId: string, value: Answers[string]) => {
 		const next = { ...answers, [questionId]: value };
 		setAnswers(next);
@@ -132,15 +140,17 @@ function Quiz({
 					}}
 				/>
 			)}
-			<QuizCard
-				label="Прохождение теста"
-				questions={attempt.questions}
-				answers={answers}
-				onAnswer={answer}
-				onSubmit={() => submit.mutate()}
-				submitting={submit.isPending}
-				error={submit.isError && <ErrorText>{submit.error.message}</ErrorText>}
-			/>
+			<CodeRunContext value={runSamples}>
+				<QuizCard
+					label="Прохождение теста"
+					questions={attempt.questions}
+					answers={answers}
+					onAnswer={answer}
+					onSubmit={() => submit.mutate()}
+					submitting={submit.isPending}
+					error={submit.isError && <ErrorText>{submit.error.message}</ErrorText>}
+				/>
+			</CodeRunContext>
 		</>
 	);
 }
