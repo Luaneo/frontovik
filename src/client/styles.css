@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens. Only these semantic colors exist (the default palette is switched off), so every
+ * screen works in both light and dark themes: bg-canvas, bg-surface, text-fg, text-muted,
+ * border-line, bg-accent / text-on-accent, text-danger, text-success, text-warning.
+ */
+@theme {
+	--color-*: initial;
+	--color-white: #ffffff;
+	--color-black: #000000;
+	--color-canvas: #f6f7f9;
+	--color-surface: #ffffff;
+	--color-fg: #1d2430;
+	--color-muted: #5d6675;
+	--color-line: #dde1e7;
+	--color-accent: #2456d6;
+	--color-on-accent: #ffffff;
+	--color-danger: #b42318;
+	--color-success: #157347;
+	--color-warning: #9a5b00;
+
+	--radius-card: 10px;
+	--font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Dark theme: same token names, different values. Unlayered, so it wins over @theme. */
+@media (prefers-color-scheme: dark) {
+	:root {
+		--color-canvas: #12151b;
+		--color-surface: #1b2029;
+		--color-fg: #e6e9ef;
+		--color-muted: #9aa3b2;
+		--color-line: #2c333f;
+		--color-accent: #6d93ff;
+		--color-on-accent: #0d1220;
+		--color-danger: #ff8a80;
+		--color-success: #6fcf97;
+		--color-warning: #f2c46d;
+	}
+}
+
+@layer base {
+	:root {
+		color-scheme: light dark;
+	}
+
+	body {
+		@apply bg-canvas font-sans leading-normal text-fg;
+	}
+
+	a {
+		@apply text-accent underline-offset-2 hover:underline;
+	}
+}

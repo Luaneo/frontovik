@@ -1,0 +1,41 @@
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import { PageTitle, SectionTitle, Table } from "../../components/ui.tsx";
+import { teacherOverviewQuery } from "../../queries/teacher.ts";
+
+export const Route = createFileRoute("/teacher/")({
+	loader: ({ context }) => context.queryClient.ensureQueryData(teacherOverviewQuery),
+	component: TeacherHome,
+});
+
+function TeacherHome() {
+	const { groups, ownedCourses } = useSuspenseQuery(teacherOverviewQuery).data;
+	return (
+		<>
+			<PageTitle>Мои группы</PageTitle>
+			{groups.length === 0 ? (
+				<p className="text-muted">Вы пока не назначены ни в одну группу.</p>
+			) : (
+				<Table head={["Группа", "Студентов", "Курсы"]}>
+					{groups.map((group) => (
+						<tr key={group.id}>
+							<td>{group.name}</td>
+							<td>{group.studentCount}</td>
+							<td>{group.courses.map((course) => course.title).join(", ") || "—"}</td>
+						</tr>
+					))}
+				</Table>
+			)}
+			<SectionTitle>Мои курсы</SectionTitle>
+			{ownedCourses.length === 0 ? (
+				<p className="text-muted">У вас пока нет своих курсов.</p>
+			) : (
+				<ul className="list-disc pl-5">
+					{ownedCourses.map((course) => (
+						<li key={course.id}>{course.title}</li>
+					))}
+				</ul>
+			)}
+		</>
+	);
+}

@@ -1,0 +1,10 @@
+{
+	// One project per runtime: the browser (DOM), the Worker (workerd types) and Node tooling.
+	// `pnpm typecheck` checks all three.
+	"files": [],
+	"references": [
+		{ "path": "./tsconfig.app.json" },
+		{ "path": "./tsconfig.worker.json" },
+		{ "path": "./tsconfig.node.json" }
+	]
+}

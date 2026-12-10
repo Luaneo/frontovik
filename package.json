@@ -1,0 +1,51 @@
+{
+	"name": "intro-programming",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "node scripts/db-setup.ts && cf dev",
+		"build": "cf build",
+		"deploy": "cf deploy",
+		"db:setup": "node scripts/db-setup.ts",
+		"db:reset": "node scripts/db-setup.ts --reset",
+		"check": "vp check",
+		"format": "vp fmt",
+		"test": "vp test run",
+		"test:watch": "vp test",
+		"test:e2e": "playwright test",
+		"typecheck": "tsr generate && cf workers types && tsc -p tsconfig.app.json && tsc -p tsconfig.worker.json && tsc -p tsconfig.node.json"
+	},
+	"dependencies": {
+		"@tanstack/react-query": "5.108.7",
+		"@tanstack/react-router": "1.171.0",
+		"hono": "5.0.1",
+		"react": "19.3.1",
+		"react-dom": "19.3.1",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@babel/core": "^8.1.5",
+		"@cloudflare/vite-plugin": "^2.0.0",
+		"@cloudflare/vitest-plugin": "^1.8.3",
+		"@playwright/test": "1.65.2",
+		"@rolldown/plugin-babel": "^0.3.2",
+		"@tailwindcss/vite": "^4.3.5",
+		"@tanstack/router-cli": "1.168.2",
+		"@tanstack/router-plugin": "1.170.1",
+		"@types/node": "^26.6.11",
+		"@types/react": "^19.2.0",
+		"@types/react-dom": "^19.2.0",
+		"@vitejs/plugin-react": "6.3.1",
+		"babel-plugin-react-compiler": "^1.0.0",
+		"cf": "^1.0.0",
+		"tailwindcss": "^4.3.5",
+		"typescript": "^7.0.2",
+		"vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
+		"vite-plus": "1.4.0",
+		"vitest": "5.0.5"
+	},
+	"engines": {
+		"node": "^26.12.0"
+	},
+	"packageManager": "pnpm@12.28.0"
+}
