@@ -1,5 +1,5 @@
 import type { GamificationResponse } from "../shared/analytics.ts";
-import { ACHIEVEMENTS, GAME_RULES } from "../shared/gamification.ts";
+import { ACHIEVEMENTS, GAME_RULES, levelOf, testRewards } from "../shared/gamification.ts";
 import { calculateProgress } from "../shared/progress.ts";
 import { historyFor } from "./analytics.ts";
 import { loadCourseOutline } from "./db/outline.ts";
@@ -33,14 +33,11 @@ export async function gamification(db: D1Database, userId: string): Promise<Gami
 		for (const module of progress.modules) {
 			for (const item of module.items) {
 				if (item.kind !== "test") continue;
-				if (item.attempts.some((a) => a.passed)) {
-					award(courseId, "test_passed", item.id, GAME_RULES.testPassed);
-					achievement(courseId, "first_test");
-				}
-				if (item.attempts.some((a) => a.passed && a.attemptNumber === 1))
+				const rewards = testRewards(item.attempts);
+				if (rewards.passed) award(courseId, "test_passed", item.id, GAME_RULES.testPassed);
+				if (rewards.firstAttempt)
 					award(courseId, "first_attempt", item.id, GAME_RULES.firstAttempt);
-				if (item.attempts.some((a) => a.maxScore > 0 && a.score === a.maxScore))
-					achievement(courseId, "flawless");
+				for (const id of rewards.achievements) achievement(courseId, id);
 			}
 			if (module.complete) {
 				award(courseId, "module_completed", module.id, GAME_RULES.moduleCompleted);
@@ -70,9 +67,7 @@ export async function gamification(db: D1Database, userId: string): Promise<Gami
 	const points = total?.points ?? 0;
 	return {
 		points,
-		level: Math.floor(points / GAME_RULES.pointsPerLevel) + 1,
-		levelProgress: points % GAME_RULES.pointsPerLevel,
-		pointsToNextLevel: GAME_RULES.pointsPerLevel - (points % GAME_RULES.pointsPerLevel),
+		...levelOf(points),
 		achievements: ACHIEVEMENTS.map((a) => ({
 			...a,
 			earnedAt: earned.find((e) => e.achievement_id === a.id)?.earned_at ?? null,

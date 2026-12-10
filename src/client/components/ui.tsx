@@ -65,19 +65,31 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
-	md: "min-h-12 px-5 py-2.5 shadow-lift not-disabled:hover:shadow-lift-hover not-disabled:active:translate-1",
-	sm: "min-h-10 px-4 py-1.5 text-[0.9375rem] shadow-lift-sm not-disabled:hover:shadow-lift not-disabled:active:translate-[3px]",
+	md: "min-h-12 px-5 py-2.5 not-disabled:active:translate-1",
+	sm: "min-h-10 px-4 py-1.5 text-[0.9375rem] not-disabled:active:translate-[3px]",
 };
 
-/** Button look, for <button> and for links that should look like one. */
+const BUTTON_OUTLINES: Record<ButtonSize, string> = {
+	md: "border-ink shadow-lift not-disabled:hover:shadow-lift-hover",
+	sm: "border-ink shadow-lift-sm not-disabled:hover:shadow-lift",
+};
+
+/**
+ * Button look, for <button> and for links that should look like one. `onInk` swaps the ink
+ * outline and shadow for light ones, for buttons on an ink background.
+ */
 export function buttonClass({
 	variant = "primary",
 	size = "md",
-}: { variant?: ButtonVariant; size?: ButtonSize } = {}): string {
+	onInk = false,
+}: { variant?: ButtonVariant; size?: ButtonSize; onInk?: boolean } = {}): string {
 	return cx(
-		"inline-flex cursor-pointer items-center justify-center rounded-control border-3 border-ink text-center leading-tight font-semibold no-underline transition-[translate,box-shadow] duration-75 ease-out hover:no-underline not-disabled:hover:-translate-px not-disabled:active:shadow-none disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none",
+		"inline-flex cursor-pointer items-center justify-center rounded-control border-3 text-center leading-tight font-semibold no-underline transition-[translate,box-shadow] duration-75 ease-out hover:no-underline not-disabled:hover:-translate-px not-disabled:active:shadow-none disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none",
 		BUTTON_VARIANTS[variant],
 		BUTTON_SIZES[size],
+		onInk
+			? "border-on-ink shadow-lift-on-ink not-disabled:hover:shadow-lift-on-ink-hover"
+			: BUTTON_OUTLINES[size],
 	);
 }
 

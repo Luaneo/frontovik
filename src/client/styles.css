@@ -39,6 +39,8 @@
 	--shadow-lift-hover: 5px 5px 0 var(--color-ink);
 	--shadow-lift-lg: 6px 6px 0 var(--color-ink);
 	--shadow-lift-lg-hover: 8px 8px 0 var(--color-ink);
+	--shadow-lift-on-ink: 4px 4px 0 var(--color-on-ink); /* buttons on an ink background */
+	--shadow-lift-on-ink-hover: 5px 5px 0 var(--color-on-ink);
 	--inset-shadow-well: inset 4px 4px 0 var(--color-canvas-deep);
 
 	--font-display: "Unbounded Variable", "Arial Black", system-ui, sans-serif;
