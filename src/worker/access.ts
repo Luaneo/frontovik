@@ -68,3 +68,84 @@ export async function teacherCanAccessGroup(
 			.first()) !== null
 	);
 }
+
+export interface OwnedModule {
+	courseId: string;
+}
+
+/** The module's course if this teacher owns it; null otherwise (answer 404). */
+export async function teacherOwnedModule(
+	db: D1Database,
+	teacherId: string,
+	moduleId: string,
+): Promise<OwnedModule | null> {
+	const row = await db
+		.prepare(
+			`SELECT m.course_id FROM modules m JOIN courses c ON c.id = m.course_id
+			 WHERE m.id = ? AND c.owner_id = ?`,
+		)
+		.bind(moduleId, teacherId)
+		.first<{ course_id: string }>();
+	return row ? { courseId: row.course_id } : null;
+}
+
+export interface OwnedItem {
+	courseId: string;
+	moduleId: string;
+	kind: "material" | "test";
+}
+
+/** The item's place in the outline if this teacher owns its course; null otherwise (answer 404). */
+export async function teacherOwnedItem(
+	db: D1Database,
+	teacherId: string,
+	itemId: string,
+): Promise<OwnedItem | null> {
+	const row = await db
+		.prepare(
+			`SELECT i.module_id, i.kind, m.course_id FROM items i
+			 JOIN modules m ON m.id = i.module_id
+			 JOIN courses c ON c.id = m.course_id
+			 WHERE i.id = ? AND c.owner_id = ?`,
+		)
+		.bind(itemId, teacherId)
+		.first<{ module_id: string; kind: OwnedItem["kind"]; course_id: string }>();
+	return row ? { courseId: row.course_id, moduleId: row.module_id, kind: row.kind } : null;
+}
+
+/**
+ * A student may read an item iff it is published and its course is assigned to their group.
+ * Returns the course id, or null (answer 404).
+ */
+export async function studentReadableItem(
+	db: D1Database,
+	studentId: string,
+	itemId: string,
+): Promise<{ courseId: string; kind: OwnedItem["kind"] } | null> {
+	const row = await db
+		.prepare(
+			`SELECT m.course_id, i.kind FROM items i
+			 JOIN modules m ON m.id = i.module_id
+			 JOIN group_courses gc ON gc.course_id = m.course_id
+			 JOIN group_students gs ON gs.group_id = gc.group_id
+			 WHERE i.id = ? AND i.published = 1 AND gs.student_id = ?`,
+		)
+		.bind(itemId, studentId)
+		.first<{ course_id: string; kind: OwnedItem["kind"] }>();
+	return row ? { courseId: row.course_id, kind: row.kind } : null;
+}
+
+/**
+ * Who may download a file attached to a material: a student who may read that material, or a
+ * teacher who may view its course. Admins have no reading UI, so they get 404 like strangers.
+ */
+export async function userCanDownloadFile(
+	db: D1Database,
+	user: { id: string; role: "student" | "teacher" | "admin" },
+	itemId: string,
+	courseId: string,
+): Promise<boolean> {
+	if (user.role === "student") return (await studentReadableItem(db, user.id, itemId)) !== null;
+	if (user.role === "teacher") return teacherCanViewCourse(db, user.id, courseId);
+	return false;
+}

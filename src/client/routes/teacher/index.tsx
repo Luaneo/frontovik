@@ -1,6 +1,20 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { PageTitle, SectionTitle, Table, Tag } from "../../components/ui.tsx";
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import type { CreateCourseResponse } from "../../../shared/materials.ts";
+import { api } from "../../api.ts";
+import {
+	Button,
+	Card,
+	cardLinkClass,
+	ErrorText,
+	PageTitle,
+	SectionTitle,
+	Table,
+	Tag,
+	TextArea,
+	TextField,
+} from "../../components/ui.tsx";
 import { teacherOverviewQuery } from "../../queries/teacher.ts";
 
 export const Route = createFileRoute("/teacher/")({
@@ -44,17 +58,70 @@ function TeacherHome() {
 				</Table>
 			)}
 			<SectionTitle>Мои курсы</SectionTitle>
-			{ownedCourses.length === 0 ? (
-				<p className="text-muted">У вас пока нет своих курсов.</p>
-			) : (
-				<ul className="flex flex-wrap gap-3 pr-1">
-					{ownedCourses.map((course) => (
-						<li key={course.id} className="odd:-rotate-1 even:rotate-1">
-							<Tag size="md">{course.title}</Tag>
-						</li>
-					))}
-				</ul>
-			)}
+			<ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-6 pr-2 pb-2">
+				{ownedCourses.map((course) => (
+					<li key={course.id}>
+						<Link
+							to="/teacher/courses/$courseId"
+							params={{ courseId: course.id }}
+							className={`${cardLinkClass} h-full`}
+						>
+							<Tag tone="amber">Курс</Tag>
+							<h3 className="mt-4 font-display text-lg font-bold hyphens-auto">{course.title}</h3>
+							<p className="mt-2 text-muted">{course.description || "Без описания"}</p>
+						</Link>
+					</li>
+				))}
+				<li>
+					<NewCourseForm />
+				</li>
+			</ul>
 		</>
+	);
+}
+
+function NewCourseForm() {
+	const [title, setTitle] = useState("");
+	const [description, setDescription] = useState("");
+	const queryClient = useQueryClient();
+	const navigate = useNavigate();
+	const create = useMutation({
+		mutationFn: () =>
+			api<CreateCourseResponse>("/teacher/courses", { body: { title, description } }),
+		onSuccess: async ({ course }) => {
+			await queryClient.invalidateQueries({ queryKey: ["teacher"] });
+			await navigate({ to: "/teacher/courses/$courseId", params: { courseId: course.id } });
+		},
+	});
+	return (
+		<Card className="h-full">
+			<form
+				className="grid gap-4"
+				onSubmit={(event) => {
+					event.preventDefault();
+					create.mutate();
+				}}
+			>
+				<h3 className="font-display text-lg font-bold">Новый курс</h3>
+				<TextField
+					label="Название курса"
+					value={title}
+					onChange={(event) => setTitle(event.target.value)}
+					required
+					maxLength={200}
+				/>
+				<TextArea
+					label="Описание"
+					rows={2}
+					value={description}
+					onChange={(event) => setDescription(event.target.value)}
+					maxLength={2000}
+				/>
+				{create.isError && <ErrorText>{create.error.message}</ErrorText>}
+				<Button type="submit" disabled={create.isPending}>
+					Создать курс
+				</Button>
+			</form>
+		</Card>
 	);
 }

@@ -12,19 +12,31 @@ export class ApiError extends Error {
 	}
 }
 
-/** Calls the Worker API. Paths are relative to /api. Throws ApiError on non-2xx. */
-export async function api<T>(
-	path: string,
-	init: { method?: string; body?: unknown } = {},
-): Promise<T> {
+/** Calls the Worker API (POST when there is a body, unless `method` says otherwise). Paths are relative to /api. Throws ApiError on non-2xx. */
+export function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+	return send<T>(path, {
+		method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+		headers: init.body === undefined ? undefined : { "Content-Type": "application/json" },
+		body: init.body === undefined ? undefined : JSON.stringify(init.body),
+	});
+}
+
+/** Uploads one file as the raw request body (the server reads its name from X-File-Name). */
+export function apiUpload<T>(path: string, file: File): Promise<T> {
+	return send<T>(path, {
+		method: "POST",
+		headers: {
+			"Content-Type": file.type || "application/octet-stream",
+			"X-File-Name": encodeURIComponent(file.name),
+		},
+		body: file,
+	});
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
 	let response: Response;
 	try {
-		response = await fetch(`/api${path}`, {
-			method: init.method ?? "GET",
-			credentials: "same-origin",
-			headers: init.body === undefined ? undefined : { "Content-Type": "application/json" },
-			body: init.body === undefined ? undefined : JSON.stringify(init.body),
-		});
+		response = await fetch(`/api${path}`, { ...init, credentials: "same-origin" });
 	} catch {
 		throw new ApiError(0, "internal", "Нет соединения с сервером");
 	}

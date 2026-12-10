@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 
 /**
  * Shared building blocks in the "sticker" style of landing variant 4: ink outlines, hard offset
@@ -55,12 +55,13 @@ export function CardHeader({ className, ...props }: ComponentProps<"div">) {
 export const cardLinkClass =
 	"block rounded-card border-3 border-ink bg-surface p-5 font-normal text-ink shadow-lift-lg transition-[translate,box-shadow] duration-75 ease-out hover:-translate-0.5 hover:no-underline hover:shadow-lift-lg-hover active:translate-1.5 active:shadow-none sm:p-6";
 
-type ButtonVariant = "primary" | "secondary";
+type ButtonVariant = "primary" | "secondary" | "danger";
 type ButtonSize = "md" | "sm";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
 	primary: "bg-accent text-on-accent",
 	secondary: "bg-paper text-ink",
+	danger: "bg-danger-tint text-ink",
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
@@ -100,11 +101,91 @@ export function TextField({
 	return (
 		<label className={cx("grid gap-1.5 font-semibold", className)}>
 			<span>{label}</span>
-			<input
-				className="w-full rounded-control border-3 border-ink bg-paper px-4 py-3 font-medium text-ink inset-shadow-well"
+			<input className={FIELD_CLASS} {...props} />
+		</label>
+	);
+}
+
+const FIELD_CLASS =
+	"w-full rounded-control border-3 border-ink bg-paper px-4 py-3 font-medium text-ink inset-shadow-well";
+
+/** A labelled multi-line input. `mono` for code-like text such as Markdown. */
+export function TextArea({
+	label,
+	mono = false,
+	className,
+	...props
+}: ComponentProps<"textarea"> & { label: string; mono?: boolean }) {
+	return (
+		<label className={cx("grid gap-1.5 font-semibold", className)}>
+			<span>{label}</span>
+			<textarea
+				className={cx(FIELD_CLASS, mono && "font-mono text-sm leading-relaxed")}
 				{...props}
 			/>
 		</label>
+	);
+}
+
+export function Checkbox({
+	label,
+	className,
+	...props
+}: Omit<ComponentProps<"input">, "type"> & { label: ReactNode }) {
+	return (
+		<label className={cx("flex cursor-pointer items-center gap-3 font-semibold", className)}>
+			<input type="checkbox" className="size-5 shrink-0 cursor-pointer accent-accent" {...props} />
+			<span>{label}</span>
+		</label>
+	);
+}
+
+/**
+ * A small "delete" button that asks again inline before acting (no browser dialogs).
+ * `label` is the accessible name of the first button, e.g. «Удалить модуль «Основы»».
+ */
+export function ConfirmButton({
+	children,
+	label,
+	onConfirm,
+	disabled,
+}: {
+	children: ReactNode;
+	label: string;
+	onConfirm: () => void;
+	disabled?: boolean;
+}) {
+	const [asking, setAsking] = useState(false);
+	if (!asking) {
+		return (
+			<Button
+				variant="secondary"
+				size="sm"
+				aria-label={label}
+				disabled={disabled}
+				onClick={() => setAsking(true)}
+			>
+				{children}
+			</Button>
+		);
+	}
+	return (
+		<span className="inline-flex flex-wrap items-center gap-2">
+			<Button
+				variant="danger"
+				size="sm"
+				disabled={disabled}
+				onClick={() => {
+					setAsking(false);
+					onConfirm();
+				}}
+			>
+				Да, удалить
+			</Button>
+			<Button variant="secondary" size="sm" onClick={() => setAsking(false)}>
+				Отмена
+			</Button>
+		</span>
 	);
 }
 

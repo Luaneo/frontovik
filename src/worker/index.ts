@@ -3,6 +3,7 @@ import { errorHandler, notFoundHandler } from "./http.ts";
 import { originGuard, sessionMiddleware } from "./middleware.ts";
 import { adminRoutes } from "./routes/admin.ts";
 import { authRoutes } from "./routes/auth.ts";
+import { fileRoutes } from "./routes/files.ts";
 import { studentRoutes } from "./routes/student.ts";
 import { teacherRoutes } from "./routes/teacher.ts";
 import type { AppEnv } from "./types.ts";
@@ -23,6 +24,8 @@ app.route("/auth", authRoutes);
 app.route("/student", studentRoutes);
 app.route("/teacher", teacherRoutes);
 app.route("/admin", adminRoutes);
+// Files attached to materials: any signed-in role, access checked per file (access.ts).
+app.route("/files", fileRoutes);
 
 app.notFound(notFoundHandler);
 app.onError(errorHandler);

@@ -11,6 +11,7 @@ export type ErrorCode =
 	| "account_disabled"
 	| "forbidden"
 	| "not_found"
+	| "conflict"
 	| "payload_too_large"
 	| "internal";
 

@@ -99,6 +99,55 @@ const ITEMS = [
 	},
 ] as const;
 
+/** Markdown bodies of the demo materials (ticket #3). INSERT OR IGNORE keeps teachers' edits. */
+const MATERIAL_BODIES: Record<string, string> = {
+	itm_intro_1_1: `Почти все современные компьютеры устроены по принципам **Джона фон Неймана** (1945).
+
+## Основные блоки
+
+1. **Процессор** выполняет команды одну за другой.
+2. **Оперативная память** хранит и программу, и данные, с которыми она работает.
+3. **Устройства ввода и вывода** связывают компьютер с внешним миром.
+
+## Принцип хранимой программы
+
+Программа лежит в той же памяти, что и данные. Поэтому одну программу можно загрузить
+вместо другой, не меняя «железо».
+
+\`\`\`text
+выборка команды → декодирование → выполнение → следующая команда
+\`\`\`
+
+> Этот цикл процессор повторяет миллиарды раз в секунду.`,
+	itm_intro_2_1: `Система счисления — способ записывать числа цифрами.
+
+| Десятичная | Двоичная | Шестнадцатеричная |
+| ---------- | -------- | ----------------- |
+| 5          | 101      | 5                 |
+| 10         | 1010     | A                 |
+| 255        | 11111111 | FF                |
+
+Чтобы перевести число из двоичной системы в десятичную, сложите степени двойки там, где стоят
+единицы: \`1010₂ = 8 + 2 = 10\`.
+
+\`\`\`python
+print(int("1010", 2))  # 10
+print(bin(10))         # 0b1010
+\`\`\``,
+	itm_intro_2_2: `Компьютер хранит текст как числа: каждому символу соответствует **код**.
+
+- **ASCII** — 128 символов: латиница, цифры, знаки препинания.
+- **Unicode** — больше миллиона символов, включая кириллицу и эмодзи.
+- **UTF-8** — самый распространённый способ записать Unicode в байты: латиница занимает 1 байт,
+  кириллица — 2.
+
+\`\`\`python
+print(ord("A"), ord("Я"))      # 65 1071
+print("Я".encode("utf-8"))     # b'\\xd0\\xaf'
+\`\`\``,
+	itm_draft_1_1: "Черновик: текст материала ещё пишется.",
+};
+
 export async function buildSeedStatements(): Promise<SeedStatement[]> {
 	const statements: SeedStatement[] = [];
 
@@ -160,6 +209,12 @@ export async function buildSeedStatements(): Promise<SeedStatement[]> {
 		statements.push({
 			sql: "INSERT OR IGNORE INTO items (id, module_id, kind, title, position) VALUES (?, ?, ?, ?, ?)",
 			params: [item.id, item.moduleId, item.kind, item.title, item.position],
+		});
+	}
+	for (const [itemId, body] of Object.entries(MATERIAL_BODIES)) {
+		statements.push({
+			sql: "INSERT OR IGNORE INTO materials (item_id, body) VALUES (?, ?)",
+			params: [itemId, body],
 		});
 	}
 	return statements;

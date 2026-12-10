@@ -28,6 +28,9 @@ export const forbidden = (): HttpError => new HttpError(403, "forbidden", "Не�
 export const notFound = (message = "Не найдено"): HttpError =>
 	new HttpError(404, "not_found", message);
 
+/** The action clashes with existing data, e.g. deleting something students already studied. */
+export const conflict = (message: string): HttpError => new HttpError(409, "conflict", message);
+
 export function errorBody(code: ErrorCode, message: string): ApiErrorBody {
 	return { error: { code, message } };
 }

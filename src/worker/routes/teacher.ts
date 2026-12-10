@@ -8,6 +8,7 @@ import type {
 	TeacherOverviewResponse,
 } from "../../shared/api.ts";
 import { teacherCanViewCourse } from "../access.ts";
+import { teacherAuthoringRoutes } from "./teacher-authoring.ts";
 import { type CourseRow, loadCourseOutline, toCourseSummary } from "../db/outline.ts";
 import { notFound } from "../http.ts";
 import { currentUser, requireRole } from "../middleware.ts";
@@ -25,6 +26,7 @@ interface GroupCourseRow extends CourseRow {
 
 export const teacherRoutes = new Hono<AppEnv>()
 	.use(requireRole("teacher"))
+	.route("/", teacherAuthoringRoutes)
 	.get("/groups/:groupId/courses/:courseId/results", async (c) => {
 		const groupId = c.req.param("groupId");
 		if (!(await teacherCanAccessGroup(c.env.DB, currentUser(c).id, groupId))) throw notFound();

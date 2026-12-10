@@ -23,6 +23,10 @@ import { plural } from "../../../format.ts";
 import { studentProgressQuery } from "../../../queries/analytics.ts";
 
 const KIND_LABELS: Record<ItemKind, string> = { material: "Материал", test: "Тест" };
+const STATUS_LABELS: Record<ItemKind, [todo: string, done: string]> = {
+	material: ["Не просмотрено", "✓ Просмотрено"],
+	test: ["Не пройден", "✓ Пройден"],
+};
 
 export const Route = createFileRoute("/student/courses/$courseId")({
 	loader: ({ context, params }) =>
@@ -95,14 +99,24 @@ function StudentCourse() {
 												{KIND_LABELS[item.kind]}
 											</Tag>
 											<span className="min-w-0">
-												<span className="block font-medium">{item.title}</span>
+												{item.kind === "material" ? (
+													<Link
+														to="/student/courses/$courseId/materials/$itemId"
+														params={{ courseId, itemId: item.id }}
+														className="block"
+													>
+														{item.title}
+													</Link>
+												) : (
+													<span className="block font-medium">{item.title}</span>
+												)}
 												<span
 													className={cx(
 														"block text-sm",
 														item.done ? "font-semibold text-success" : "text-muted",
 													)}
 												>
-													{item.done ? "✓ Завершено" : "Не завершено"}
+													{STATUS_LABELS[item.kind][item.done ? 1 : 0]}
 												</span>
 											</span>
 										</li>
